@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Contacts from 'expo-contacts/legacy';
 import * as DocumentPicker from 'expo-document-picker';
@@ -57,6 +57,7 @@ export default function ContactsScreen({ navigation }) {
   const [photo, setPhoto] = useState(null);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [appt, setAppt] = useState(null);
   const [apptNote, setApptNote] = useState('');
   const [apptAt, setApptAt] = useState(null);
@@ -157,10 +158,46 @@ export default function ContactsScreen({ navigation }) {
   }
 
   function removeContact(contact) {
-    Alert.alert('Remove contact?', 'Remove this contact from your HuntsTAG backup?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: async () => { try { await api.deleteContact(contact._id); setContacts((list) => list.filter((c) => c._id !== contact._id)); setTotal((n) => Math.max(0, n - 1)); setNotice('Contact deleted.'); } catch (err) { setError(err.message); } } },
-    ]);
+    setDeleteTarget(contact);
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    setBusy('delete');
+    try {
+      await api.deleteContact(deleteTarget._id);
+      setContacts((list) => list.filter((c) => c._id !== deleteTarget._id));
+      setTotal((n) => Math.max(0, n - 1));
+      setDeleteTarget(null);
+      setNotice('Contact deleted.');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function saveContactToPhone(contact) {
+    setError(''); setBusy('save-phone');
+    try {
+      const permission = await Contacts.requestPermissionsAsync();
+      if (!permission.granted) throw new Error('Contacts permission is required to save this contact to your phone.');
+      const result = await Contacts.addContactAsync({
+        name: contact.name || [contact.firstName, contact.lastName].filter(Boolean).join(' '),
+        firstName: contact.firstName || '',
+        lastName: contact.lastName || '',
+        phoneNumbers: contact.phone ? [{ label: 'mobile', number: contact.phone }] : [],
+        emails: contact.email ? [{ label: 'work', email: contact.email }] : [],
+        company: contact.org || '',
+        note: contact.notes || '',
+        addresses: contact.address ? [{ label: 'work', street: contact.address }] : [],
+      });
+      if (result) setNotice(`${contact.name || 'Contact'} saved to your phone.`);
+    } catch (err) {
+      if (err?.name !== 'AbortError') setError(err.message || 'Could not save this contact to your phone.');
+    } finally {
+      setBusy('');
+    }
   }
 
   function openAppointment(contact) {
@@ -223,8 +260,9 @@ export default function ContactsScreen({ navigation }) {
         </View>
         <View style={styles.actions}>
           <Pressable style={styles.iconBtn} onPress={() => openAppointment(c)}>{sentIds.has(c._id) ? <Glyph name="check" size={16} color={colors.holoCyan} /> : <Glyph name="calendar" size={16} />}</Pressable>
-          <Pressable style={styles.iconBtn} onPress={() => openForm(c)}><Glyph name="edit" size={16} /></Pressable>
-          <Pressable style={styles.iconBtn} onPress={() => removeContact(c)}><Glyph name="trash" size={16} color={colors.danger} /></Pressable>
+          <Pressable accessibilityLabel="Edit contact" style={styles.iconBtn} onPress={() => openForm(c)}><Glyph name="edit" size={16} /></Pressable>
+          <Pressable accessibilityLabel="Save contact to phone" disabled={Boolean(busy)} style={styles.iconBtn} onPress={() => saveContactToPhone(c)}><Glyph name="download" size={16} color={colors.holoCyan} /></Pressable>
+          <Pressable accessibilityLabel="Delete contact" style={styles.iconBtn} onPress={() => removeContact(c)}><Glyph name="trash" size={16} color={colors.danger} /></Pressable>
         </View>
       </Card>
     ))}
@@ -236,7 +274,7 @@ export default function ContactsScreen({ navigation }) {
         <Avatar uri={photo?.uri || resolveAssetUrl(editing?.photoUrl)} name={form.firstName || form.lastName} size={64} />
         <View style={{ gap: 4 }}><Button compact kind="secondary" icon="camera" title={photo || editing?.photoUrl ? 'Change photo' : 'Choose photo'} onPress={chooseFormPhoto} /><Text style={styles.hint}>JPEG, PNG, or WEBP. Max 5MB.</Text></View>
       </View>
-      <Field label="First name" value={form.firstName} onChangeText={set('firstName')} />
+      <Field label="First name" autoFocus={formMode === 'edit'} value={form.firstName} onChangeText={set('firstName')} />
       <Field label="Last name" value={form.lastName} onChangeText={set('lastName')} />
       <Field label="Phone number" keyboardType="number-pad" maxLength={10} value={form.phone} onChangeText={(v) => set('phone')(onlyDigits(v, 10))} hint="Exactly 10 digits." />
       <Field label="Email" keyboardType="email-address" autoCapitalize="none" value={form.email} onChangeText={set('email')} />
@@ -248,6 +286,19 @@ export default function ContactsScreen({ navigation }) {
         <Button title={saving ? 'Saving…' : formMode === 'edit' ? 'Save changes' : 'Add contact'} disabled={saving} onPress={saveContact} style={{ flex: 1 }} />
       </View>
     </Sheet>
+
+    <Modal visible={Boolean(deleteTarget)} transparent animationType="fade" onRequestClose={() => busy !== 'delete' && setDeleteTarget(null)}>
+      <View style={styles.deleteOverlay}>
+        <View style={styles.deleteCard} accessibilityViewIsModal accessibilityLabel="Delete contact confirmation">
+          <Text style={styles.deleteTitle}>Delete contact?</Text>
+          <Text style={styles.deleteText}>Remove {deleteTarget?.name || 'this contact'} from your HuntsTAG backup? This can't be undone.</Text>
+          <View style={styles.deleteActions}>
+            <Button kind="secondary" title="Cancel" disabled={busy === 'delete'} onPress={() => setDeleteTarget(null)} style={{ flex: 1 }} />
+            <Button kind="danger" title={busy === 'delete' ? 'Deleting…' : 'Delete'} disabled={busy === 'delete'} onPress={confirmDelete} style={{ flex: 1 }} />
+          </View>
+        </View>
+      </View>
+    </Modal>
 
     <Sheet visible={Boolean(appt)} onClose={() => setAppt(null)} title={apptSent ? 'Request sent' : 'Request an appointment'}>
       {apptSent ? <>
@@ -274,4 +325,9 @@ const styles = StyleSheet.create({
   cardTitle: { color: colors.text, fontWeight: '800', fontSize: 15, flex: 1 },
   contact: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }, name: { color: colors.text, fontWeight: '800', fontSize: 15 }, meta: { color: colors.textDim, fontSize: 12 },
   actions: { gap: 6 }, iconBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.panelRaised, borderWidth: 1, borderColor: colors.panelBorder, alignItems: 'center', justifyContent: 'center' },
+  deleteOverlay: { flex: 1, backgroundColor: 'rgba(11,22,48,0.55)', alignItems: 'center', justifyContent: 'center', padding: 20 },
+  deleteCard: { width: '100%', maxWidth: 390, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.panelBorder, borderRadius: 18, padding: 20, gap: 10 },
+  deleteTitle: { color: colors.text, fontSize: 18, fontWeight: '800' },
+  deleteText: { color: colors.textDim, fontSize: 13, lineHeight: 19 },
+  deleteActions: { flexDirection: 'row', gap: 10, marginTop: 8 },
 });
