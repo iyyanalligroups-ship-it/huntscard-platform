@@ -21,6 +21,7 @@ export default function Register() {
   const [phone, setPhone] = useState('');
   const [gender, setGender] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
+  const [agreed, setAgreed] = useState(false); // Privacy Policy accepted + 18 or older (DPDP)
   const [loginEmail, setLoginEmail] = useState('');
   const [password, setPassword] = useState('');
   const [designation, setDesignation] = useState('');
@@ -112,6 +113,21 @@ export default function Register() {
       setError(pwProblem);
       return;
     }
+    // age check: the date of birth is needed and must show 18 or older
+    if (!dateOfBirth) {
+      setError('Enter your date of birth.');
+      return;
+    }
+    const eighteenth = new Date(dateOfBirth);
+    eighteenth.setFullYear(eighteenth.getFullYear() + 18);
+    if (Number.isNaN(eighteenth.getTime()) || eighteenth > new Date()) {
+      setError('You must be 18 years or older to create an account.');
+      return;
+    }
+    if (!agreed) {
+      setError('Please accept the Privacy Policy and confirm that you are 18 years or older.');
+      return;
+    }
     setLoading(true);
     try {
       const res = await api.register({
@@ -119,6 +135,8 @@ export default function Register() {
         phone,
         gender: gender || undefined,
         dateOfBirth: dateOfBirth || undefined,
+        acceptedPrivacy: true,
+        confirmedAdult: true,
         loginEmail: loginEmail || undefined,
         password,
         designation: designation || undefined,
@@ -259,7 +277,7 @@ export default function Register() {
                   />
                 </div>
                 <div className="field">
-                  <label htmlFor="dateOfBirth">Date of birth (optional)</label>
+                  <label htmlFor="dateOfBirth">Date of birth (you must be 18 or older)</label>
                   <ThemeDatePicker id="dateOfBirth" value={dateOfBirth} onChange={setDateOfBirth} max={todayDateValue()} ariaLabel="Date of birth" />
                 </div>
                 <div className="field">
@@ -308,7 +326,24 @@ export default function Register() {
                   </div>
                 </div>
               </div>
-              <button className="login-submit" type="submit" disabled={loading || !phoneVerificationToken}>
+              <label
+                htmlFor="consent"
+                style={{ gridColumn: '1 / -1', display: 'flex', gap: 10, alignItems: 'flex-start', margin: '14px 0 4px', fontSize: 13, lineHeight: 1.4, cursor: 'pointer', textTransform: 'none', letterSpacing: 'normal', fontWeight: 400 }}
+              >
+                <input
+                  id="consent"
+                  type="checkbox"
+                  checked={agreed}
+                  onChange={(e) => setAgreed(e.target.checked)}
+                  style={{ marginTop: 3, width: 18, height: 18, flexShrink: 0 }}
+                />
+                <span>
+                  I am 18 years or older and I accept the <Link to="/privacy-policy" target="_blank">Privacy Policy</Link> and{' '}
+                  <Link to="/terms-condition" target="_blank">Terms</Link>. My name, phone number and the details I add are used to
+                  create and run my account and my card, verify me and contact me about it.
+                </span>
+              </label>
+              <button className="login-submit" type="submit" disabled={loading || !phoneVerificationToken || !agreed}>
                 {loading ? 'Creating account…' : phoneVerificationToken ? <>Create account <ArrowRight size={18} /></> : 'Verify phone to continue'}
               </button>
             </form>

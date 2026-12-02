@@ -23,7 +23,7 @@ function unlinkUpload(url) {
 }
 
 // Collections keyed by clientId (or a similar field). Each entry: [Model, filter builder].
-function targets(clientId) {
+function targets(clientId, keepPaidOrders = KEEP_PAID_ORDERS) {
   const Card = require('../models/Card');
   const CardRequest = require('../models/CardRequest');
   const ClientAddress = require('../models/ClientAddress');
@@ -39,7 +39,7 @@ function targets(clientId) {
   const AppointmentRequest = require('../models/AppointmentRequest');
   const ActivitySession = require('../models/ActivitySession');
 
-  const paidGuard = KEEP_PAID_ORDERS ? { paymentStatus: { $ne: 'paid' } } : {};
+  const paidGuard = keepPaidOrders ? { paymentStatus: { $ne: 'paid' } } : {};
   return [
     ['cards', Card, { clientId }],
     ['card orders', CardRequest, { clientId, ...paidGuard }],
@@ -84,12 +84,12 @@ async function collectFileUrls(client) {
 
 // Deletes everything linked to `client` (a plain object or document with clientId and the file fields above).
 // Returns how many rows were removed per collection. The Client record itself is NOT deleted here.
-async function deleteClientData(client, { dryRun = false } = {}) {
+async function deleteClientData(client, { dryRun = false, keepPaidOrders = KEEP_PAID_ORDERS } = {}) {
   const clientId = client.clientId;
   if (!clientId) throw new Error('clientId is required');
   const report = {};
   const urls = await collectFileUrls(client);
-  for (const [label, Model, filter] of targets(clientId)) {
+  for (const [label, Model, filter] of targets(clientId, keepPaidOrders)) {
     if (dryRun) {
       report[label] = await Model.countDocuments(filter);
     } else {

@@ -7,11 +7,13 @@ import { colors } from '../theme/colors.js';
 import { Glyph } from './Glyph.js';
 import { NativeVideo } from './Media.js';
 import { Button, Card } from './ui.js';
+import { confirmUploadNotice } from '../lib/uploadNotice.js';
 
 // Pick an image / video / 3D-model file from the phone. Mirrors the website's
 // "Choose X" + hidden <input type=file> blocks in Profile Settings and
 // Magic Business Card.
 export async function pickMedia({ kind = 'image', editing, aspect, quality = 0.9 }) {
+  if (!(await confirmUploadNotice('card'))) return null; // DPDP: say what the file is used for before it is taken
   if (kind === 'model') {
     const result = await DocumentPicker.getDocumentAsync({ type: ['*/*'], copyToCacheDirectory: true });
     if (result.canceled) return null;

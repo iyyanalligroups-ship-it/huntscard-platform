@@ -12,6 +12,7 @@ import { Avatar, Button, Card, Empty, Field, Loading, Message, Pill, Screen, She
 import { downloadAndShare, readFileBase64, writeAndShare } from '../lib/files.js';
 import { formatDateTime, onlyDigits, roundUpToNext5Min, splitName, waNumber } from '../lib/format.js';
 import { colors } from '../theme/colors.js';
+import { confirmUploadNotice } from '../lib/uploadNotice.js';
 
 const EMPTY_FORM = { firstName: '', lastName: '', phone: '', email: '', org: '', address: '', notes: '' };
 
@@ -97,6 +98,7 @@ export default function ContactsScreen({ navigation }) {
 
   // Native equivalent of the web's Contact Picker import.
   const importFromPhone = run('phone', async () => {
+    if (!(await confirmUploadNotice('contacts'))) return; // DPDP: say what the contacts are used for before they are taken
     const permission = await Contacts.requestPermissionsAsync();
     if (!permission.granted) throw new Error('Contacts permission is required to import from this phone.');
     const { data } = await Contacts.getContactsAsync({ fields: [Contacts.Fields.Name, Contacts.Fields.FirstName, Contacts.Fields.LastName, Contacts.Fields.PhoneNumbers, Contacts.Fields.Emails, Contacts.Fields.Addresses, Contacts.Fields.Company] });
@@ -116,6 +118,7 @@ export default function ContactsScreen({ navigation }) {
   const exportVcf = run('vcf', () => downloadAndShare({ path: '/api/profile/contacts/export', filename: 'HuntsTAG-contacts.vcf', mimeType: 'text/vcard', dialogTitle: 'Export contacts' }));
 
   const importExcel = run('excel', async () => {
+    if (!(await confirmUploadNotice('contacts'))) return;
     const result = await DocumentPicker.getDocumentAsync({ type: ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel', 'text/csv', 'text/comma-separated-values', '*/*'], copyToCacheDirectory: true });
     if (result.canceled) return;
     let rows;

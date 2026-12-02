@@ -1292,6 +1292,14 @@ router.post('/clients', requireAdmin, async (req, res) => {
       return res.status(409).json({ error: 'A client with this email already exists.' });
     }
 
+    // DPDP: the admin confirms the person accepted the Privacy Policy and is 18 or older, and that is saved on the
+    // account with who recorded it. Older admin screens send nothing: that is only refused once
+    // REQUIRE_SIGNUP_CONSENT=true is set on the server.
+    const consentRecorded = req.body.consentRecorded === true;
+    if (req.body.consentRecorded === false || (process.env.REQUIRE_SIGNUP_CONSENT === 'true' && !consentRecorded)) {
+      return res.status(400).json({ error: 'Confirm that the client accepted the Privacy Policy and is 18 years or older.' });
+    }
+
     const tempPassword = password || generateTempPassword();
     const passwordHash = await bcrypt.hash(tempPassword, 12);
     const clientId = nanoid(10); // this becomes the tap URL: /c/{clientId}
@@ -1302,6 +1310,9 @@ router.post('/clients', requireAdmin, async (req, res) => {
       passwordHash,
       fullName: String(fullName).trim(),
       phone,
+      ...(consentRecorded
+        ? { consentAcceptedAt: new Date(), adultConfirmed: true, consentSource: 'admin', consentRecordedBy: String(req.admin?.email || req.admin?._id || 'admin') }
+        : {}),
       cardType: cardType ? cardType.toLowerCase() : null,
       cardVariantId: resolvedVariantId,
       mustChangePassword: requireChange,

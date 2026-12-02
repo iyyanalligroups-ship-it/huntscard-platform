@@ -33,6 +33,8 @@ async function main() {
   app.set('trust proxy', 1);
   app.use(cors());
   app.use(express.json());
+  // Private uploads (contact photos, custom card designs) are sent with signed, short-lived links (middleware/privateFiles.js)
+  app.use(require('./middleware/privateFiles').signPrivateFiles);
 
   app.get('/health', (req, res) => res.json({ ok: true }));
 
@@ -43,6 +45,8 @@ async function main() {
   // Uploaded client photos -- backend/uploads/photos/*, referenced by
   // Client.photoUrl. Public and unauthenticated on purpose, same as any
   // profile photo on a public tap page.
+  // Contact photos and custom card designs open only with a signed link; the rest stays public.
+  app.use('/uploads', require('./middleware/privateFiles').requireSignedLink);
   app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
   // Public tap/QR page -- what a phone opens when it taps the physical

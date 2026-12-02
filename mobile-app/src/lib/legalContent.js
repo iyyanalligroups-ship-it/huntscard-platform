@@ -4,7 +4,7 @@
 // Shape: { title, updated, intro, sections: [{ h, p: [paragraphs], ul: [bullets], subs: [{ h, p, ul }] }] }
 
 export const SUPPORT_EMAIL = 'info@huntsworld.com';
-export const LEGAL_UPDATED = '10 November 2026';
+export const LEGAL_UPDATED = '2 December 2026';
 
 export const PRIVACY = {
   title: 'Privacy Policy',
@@ -71,7 +71,7 @@ export const PRIVACY = {
       h: '3. What Other People Can See',
       p: [
         'Your card profile is public by design. Anyone who taps, scans or opens your card link can see the details you have chosen to put on it, such as your name, photo, job title, bio, public contact details and links. Do not add anything to your profile that you do not want others to see.',
-        'Your account email, date of birth, gender, saved contacts, orders and messages are private and are not shown on your public profile.',
+        'Your account email, date of birth, gender, saved contacts (and the photos you add to them), custom card artwork, orders and messages are private and are not shown on your public profile. Contact photos and card artwork are opened only through short-lived links that your own account or our support team receives.',
         'If a visitor uses “Exchange Contact”, the details they type are saved to your contacts list. You can pause your card at any time from your dashboard to hide your public profile.',
       ],
     },
@@ -88,13 +88,13 @@ export const PRIVACY = {
     {
       h: '5. Data Security',
       p: [
-        'We protect your information with measures such as hashed passwords, signed login tokens, access controls on our admin tools, and encrypted connections. No system is completely secure, so please use a strong, unique password and keep it private. If you think your account has been accessed without your permission, change your password and contact us.',
+        'We protect your information with measures such as hashed passwords, signed login tokens, access controls on our admin tools and on private files, rate limits on sign-in and one-time-password requests, and encrypted connections. No system is completely secure, so please use a strong, unique password and keep it private. If you think your account has been accessed without your permission, change your password and contact us. If a personal data breach affects you, we will tell you without delay, say what happened and what you can do, and report it to the Data Protection Board of India as the law requires.',
       ],
     },
     {
       h: '6. Data Retention',
       p: [
-        'We keep your information while your account is active and as long as needed to provide the service. We keep order and invoice records for as long as tax and accounting laws require. When you ask us to delete your account we remove or anonymise your personal information, except what we must keep by law or to resolve disputes.',
+        'We keep your information while your account is active and as long as needed to provide the service. We keep order and invoice records for as long as tax and accounting laws require. When you withdraw your consent or ask us to delete your account we delete your profile, cards, contacts, messages and uploaded files and close your account. Paid orders and their invoices are kept as accounting records for as long as the law requires, and we may keep what we must keep by law or to resolve disputes. Sign-in and activity logs are kept to keep the service secure and may be kept in a backup.',
       ],
     },
     {
@@ -104,7 +104,9 @@ export const PRIVACY = {
         'Add, edit, export or delete your saved contacts.',
         'Pause or unpause a card to control whether your public profile is visible.',
         'Turn off notifications in your browser or phone settings.',
-        'Ask us to give you a copy of your data, correct it, or delete your account by contacting us through the Contact Us page or chat support.',
+        'Ask us for a copy of your data, to correct it, or to delete it, from Dashboard > Privacy & consent (or Settings > Privacy & consent in the app). We answer within 90 days and send your data only to the phone number or email on your account.',
+        'Withdraw your consent at any time from the same page. We then stop using your data and close your account (see section 12).',
+        'Name another person to exercise these rights for you if you cannot, by telling us through a support ticket.',
       ],
     },
     {
@@ -117,7 +119,7 @@ export const PRIVACY = {
     {
       h: '9. Children',
       p: [
-        'HuntsTAG is meant for people aged 18 and over. We do not knowingly collect information from children. If you believe a child has given us personal information, contact us and we will delete it.',
+        'HuntsTAG is meant for people aged 18 and over. When you create an account we ask for your date of birth and for your confirmation that you are 18 or older, and we do not create an account for anyone under 18. We do not knowingly collect information from children. If you believe a child has given us personal information, contact us and we will delete it.',
       ],
     },
     {
@@ -130,6 +132,24 @@ export const PRIVACY = {
       h: '11. Changes to This Policy',
       p: [
         'We may update this policy from time to time. We will change the “last updated” date above and, for important changes, tell you in the app or by email. Continuing to use HuntsTAG after a change means you accept the updated policy.',
+      ],
+    },
+    {
+      h: '12. Withdrawing Consent, Questions and Complaints',
+      p: [
+        'You can withdraw your consent as easily as you gave it: open Dashboard > Privacy & consent (or Settings > Privacy & consent in the app) and choose Withdraw consent. We then stop using your personal data, delete it as described in section 6, and close your account.',
+        'For any question about how your data is used, or to make a complaint, raise a support ticket or write to ' + SUPPORT_EMAIL + '. We answer within 90 days. If you are not satisfied with our answer you can complain to the Data Protection Board of India.',
+      ],
+    },
+    {
+      h: '13. हिंदी में सारांश (Summary in Hindi)',
+      ul: [
+        'हम आपका नाम, फ़ोन नंबर, ईमेल और आपके द्वारा जोड़ी गई जानकारी केवल आपका खाता और कार्ड चलाने, ऑर्डर पूरा करने, आपकी पहचान जाँचने और आपसे संपर्क करने के लिए उपयोग करते हैं। हम आपका डेटा बेचते नहीं हैं।',
+        'आपके कार्ड पर आपने जो जानकारी रखी है वह कार्ड टैप या स्कैन करने वालों को दिखती है। आपके संपर्क, उनकी फ़ोटो, कस्टम कार्ड डिज़ाइन, ऑर्डर और संदेश निजी रहते हैं।',
+        'यह सेवा 18 वर्ष या उससे अधिक आयु के लोगों के लिए है। खाता बनाते समय हम जन्मतिथि और आपकी पुष्टि माँगते हैं।',
+        'आप अपने डेटा की प्रति, सुधार या हटाने का अनुरोध कर सकते हैं (Dashboard > Privacy & consent)। हम 90 दिनों के भीतर उत्तर देते हैं।',
+        'आप किसी भी समय सहमति वापस ले सकते हैं। तब हम आपका डेटा हटा देते हैं और खाता बंद कर देते हैं। भुगतान किए गए ऑर्डर और उनके बिल कानून द्वारा आवश्यक समय तक लेखा रिकॉर्ड के रूप में रखे जाते हैं।',
+        'डेटा उल्लंघन होने पर हम आपको बिना देरी बताएँगे और कानून के अनुसार डेटा संरक्षण बोर्ड को सूचित करेंगे। शिकायत के लिए सहायता टिकट बनाएँ या ' + SUPPORT_EMAIL + ' पर लिखें।',
       ],
     },
   ],

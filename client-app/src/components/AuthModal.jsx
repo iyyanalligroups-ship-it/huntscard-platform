@@ -60,6 +60,7 @@ export default function AuthModal({ mode: initialMode, onClose, redirectTo }) {
   const [phone, setPhone] = useState('');
   const [regGender, setRegGender] = useState('');
   const [regDateOfBirth, setRegDateOfBirth] = useState('');
+  const [regAgreed, setRegAgreed] = useState(false); // Privacy Policy accepted + 18 or older (DPDP)
   const [regEmail, setRegEmail] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regDesignation, setRegDesignation] = useState('');
@@ -255,6 +256,21 @@ export default function AuthModal({ mode: initialMode, onClose, redirectTo }) {
       setError(pwProblem);
       return;
     }
+    // age check: the date of birth is needed and must show 18 or older
+    if (!regDateOfBirth) {
+      setError('Enter your date of birth.');
+      return;
+    }
+    const eighteenth = new Date(regDateOfBirth);
+    eighteenth.setFullYear(eighteenth.getFullYear() + 18);
+    if (Number.isNaN(eighteenth.getTime()) || eighteenth > new Date()) {
+      setError('You must be 18 years or older to create an account.');
+      return;
+    }
+    if (!regAgreed) {
+      setError('Please accept the Privacy Policy and confirm that you are 18 years or older.');
+      return;
+    }
     setLoading(true);
     try {
       const res = await api.register({
@@ -262,6 +278,8 @@ export default function AuthModal({ mode: initialMode, onClose, redirectTo }) {
         phone,
         gender: regGender || undefined,
         dateOfBirth: regDateOfBirth || undefined,
+        acceptedPrivacy: true,
+        confirmedAdult: true,
         loginEmail: regEmail || undefined,
         password: regPassword,
         designation: regDesignation || undefined,
@@ -542,7 +560,7 @@ export default function AuthModal({ mode: initialMode, onClose, redirectTo }) {
                 />
               </div>
               <div className="field">
-                <label htmlFor="modalDob">Date of birth (optional)</label>
+                <label htmlFor="modalDob">Date of birth (you must be 18 or older)</label>
                 <ThemeDatePicker
                   id="modalDob"
                   value={regDateOfBirth}
@@ -596,7 +614,24 @@ export default function AuthModal({ mode: initialMode, onClose, redirectTo }) {
                 </div>
                 <p className="hint" style={{ marginBottom: 0 }}>At least 6 characters.</p>
               </div>
-              <button type="submit" disabled={loading || !regPhoneVerificationToken}>
+              <label
+                htmlFor="modalConsent"
+                style={{ gridColumn: '1 / -1', display: 'flex', gap: 10, alignItems: 'flex-start', margin: '4px 0 12px', fontSize: 13, lineHeight: 1.4, cursor: 'pointer', textTransform: 'none', letterSpacing: 'normal', fontWeight: 400 }}
+              >
+                <input
+                  id="modalConsent"
+                  type="checkbox"
+                  checked={regAgreed}
+                  onChange={(e) => setRegAgreed(e.target.checked)}
+                  style={{ marginTop: 3, width: 18, height: 18, flexShrink: 0 }}
+                />
+                <span>
+                  I am 18 years or older and I accept the <a href="/privacy-policy" target="_blank" rel="noreferrer">Privacy Policy</a> and{' '}
+                  <a href="/terms-condition" target="_blank" rel="noreferrer">Terms</a>. My name, phone number and the details I add are used to
+                  create and run my account and my card, verify me and contact me about it.
+                </span>
+              </label>
+              <button type="submit" disabled={loading || !regPhoneVerificationToken || !regAgreed}>
                 {loading ? 'Creating account…' : regPhoneVerificationToken ? 'Create account' : 'Verify phone to continue'}
               </button>
             </form>

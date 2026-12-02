@@ -553,12 +553,57 @@ const EDITABLE_FIELDS = [
   'dateOfBirth',
 ];
 
+// POST /api/profile/accept-privacy { confirmedAdult: true } -- an existing account accepts the Privacy Policy and confirms
+// it is 18 or older (the banner shown on the dashboard to people who signed up before sign-up consent existed).
+router.post('/accept-privacy', requireAuth, async (req, res) => {
+  try {
+    if (req.body && req.body.confirmedAdult !== true) {
+      return res.status(400).json({ error: 'Please confirm that you are 18 years or older.' });
+    }
+    const client = await Client.findOneAndUpdate(
+      { clientId: req.user.clientId },
+      { $set: { consentAcceptedAt: new Date(), adultConfirmed: true, consentSource: 'banner' } },
+      { new: true }
+    ).select('clientId consentAcceptedAt');
+    if (!client) return res.status(404).json({ error: 'Client not found' });
+    res.json({ ok: true, consentAcceptedAt: client.consentAcceptedAt });
+  } catch (err) {
+    console.error('[accept-privacy]', err);
+    res.status(500).json({ error: 'Could not save your choice. Please try again.' });
+  }
+});
+
+// POST /api/profile/withdraw-consent { password } -- the person withdraws consent (DPDP Rule 3): their data is deleted
+// and the account is closed. Paid orders stay as accounting records (GST invoices), as the law requires. The current
+// password is asked for so that a stolen login cannot wipe an account.
+router.post('/withdraw-consent', requireAuth, async (req, res) => {
+  try {
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const client = await Client.findOne({ clientId: req.user.clientId });
+    if (!client) return res.status(404).json({ error: 'Client not found' });
+    if (!password || !(await bcrypt.compare(password, client.passwordHash))) {
+      return res.status(400).json({ error: 'Enter your current password to confirm.' });
+    }
+    const { deleteClientData } = require('../utils/clientCascade');
+    const report = await deleteClientData(client, { keepPaidOrders: true });
+    await Client.deleteOne({ _id: client._id });
+    res.json({ ok: true, removed: report });
+  } catch (err) {
+    console.error('[withdraw-consent]', err);
+    res.status(500).json({ error: 'Could not finish. Your data is safe: please try again or raise a support ticket.' });
+  }
+});
+
 // GET /api/profile/me -- return the logged-in client's own full profile
 router.get('/me', requireAuth, async (req, res) => {
   const client = await Client.findOne({ clientId: req.user.clientId }).select('-passwordHash -chipPasswordHash');
   if (!client) return res.status(404).json({ error: 'Client not found' });
 
-  res.json(await withPlanFlags(client));
+  const out = await withPlanFlags(client);
+  // lets the apps ask people who signed up before sign-up consent existed to accept the Privacy Policy;
+  // set SHOW_CONSENT_BANNER=false on the server to switch that banner off
+  out.consentBanner = process.env.SHOW_CONSENT_BANNER !== 'false';
+  res.json(out);
 });
 
 // Public contact emails are published only after ownership is proven by a

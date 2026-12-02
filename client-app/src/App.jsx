@@ -35,6 +35,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
 const Profile = lazy(() => import('./pages/Profile.jsx'));
 const Track = lazy(() => import('./pages/Track.jsx'));
 const Settings = lazy(() => import('./pages/Settings.jsx'));
+const PrivacyConsent = lazy(() => import('./pages/PrivacyConsent.jsx'));
 const MyActivity = lazy(() => import('./pages/MyActivity.jsx'));
 const SupportTickets = lazy(() => import('./pages/SupportTickets.jsx'));
 const Notifications = lazy(() => import('./pages/Notifications.jsx'));
@@ -388,6 +389,7 @@ export default function App() {
         <Route path="track" element={<Lazy><Track /></Lazy>} />
         <Route path="magic-poster-orders" element={<Navigate to="/dashboard/upgrade?history=poster" replace />} />
         <Route path="account-settings" element={<Lazy><Settings /></Lazy>} />
+        <Route path="privacy" element={<Lazy><PrivacyConsent /></Lazy>} />
         <Route path="activity" element={<Lazy><MyActivity /></Lazy>} />
         <Route path="tickets" element={<Lazy><SupportTickets /></Lazy>} />
         <Route path="notifications" element={<Lazy><Notifications /></Lazy>} />

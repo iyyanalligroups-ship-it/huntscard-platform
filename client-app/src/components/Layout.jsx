@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Monitor, Moon, Sun } from 'lucide-react';
 import { api, clearSession, getImpersonatedBy } from '../api.js';
+import PrivacyConsentBanner from './PrivacyConsentBanner.jsx';
 
 /* Inline SVG icons -- no icon library dependency, keeps the bundle lean. */
 const ICONS = {
@@ -117,6 +118,7 @@ const NAV_GROUPS = [
       { to: '/dashboard/tickets', label: 'Raise a Ticket', icon: 'chat' },
       { to: '/chat', label: 'Chat Support', icon: 'chat' },
       { to: '/dashboard/account-settings', label: 'Settings', icon: 'settings' },
+      { to: '/dashboard/privacy', label: 'Privacy & consent', icon: 'settings' },
     ],
   },
 ];
@@ -475,6 +477,7 @@ export default function Layout() {
           </div>
         )}
         <div className={`${isWideColumn ? 'dash-content' : isEdgeToEdge ? 'dash-content-full' : 'page-shell'} dash-route-view ${routeClass}`}>
+          <PrivacyConsentBanner />
           <Outlet />
         </div>
       </main>

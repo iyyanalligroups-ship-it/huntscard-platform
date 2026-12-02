@@ -12,6 +12,7 @@ import { usePayment } from '../payments/PaymentProvider.js';
 import { Button, Card, Field, Loading, Message, Pill, Row, Screen, SectionTitle, Stepper, Tabs, Title } from '../components/ui.js';
 import { rupees } from '../lib/format.js';
 import { colors } from '../theme/colors.js';
+import { confirmUploadNotice } from '../lib/uploadNotice.js';
 
 const PLAN_DISPLAY_ORDER = ['premium', 'elite', 'nova', 'custom', 'apex'];
 const MAX_QUANTITY = 20;
@@ -146,6 +147,7 @@ export default function ShopScreen({ navigation, route }) {
   }
 
   async function pickDesign(side) {
+    if (!(await confirmUploadNotice('design'))) return; // DPDP: say what the artwork is used for before it is taken
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) return setError('Photo library permission is required.');
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.92 });

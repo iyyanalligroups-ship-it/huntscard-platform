@@ -1,4 +1,5 @@
 const express = require('express');
+const { checkAdult } = require('../utils/ageCheck');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -185,7 +186,7 @@ router.post('/register-otp/verify', otpLimiter, async (req, res) => {
 // see routes/profile.js upgrade-confirm).
 router.post('/register', registerLimiter, async (req, res) => {
   try {
-    const { gender, dateOfBirth } = req.body;
+    const { gender, dateOfBirth, acceptedPrivacy, confirmedAdult } = req.body;
     const fullName = str(req.body.fullName);
     const designation = str(req.body.designation);
     const phone = str(req.body.phone);
@@ -208,6 +209,20 @@ router.post('/register', registerLimiter, async (req, res) => {
     }
     if (gender && !['male', 'female', 'other'].includes(gender)) {
       return res.status(400).json({ error: 'gender must be male, female, or other' });
+    }
+
+    // DPDP Rules 3 and 10: the Privacy Policy is accepted and the person is 18 or older. A date of birth that shows
+    // someone under 18 is always refused. Older app versions send neither answer, so both are only demanded once
+    // REQUIRE_SIGNUP_CONSENT=true is set on the server (after the website and the app have been updated).
+    const dobText = typeof dateOfBirth === 'string' ? dateOfBirth.trim().slice(0, 10) : '';
+    if (dobText) {
+      const verdict = checkAdult(dobText);
+      if (verdict === 'invalid') return res.status(400).json({ error: 'Enter a valid date of birth.' });
+      if (verdict === 'underage') return res.status(400).json({ error: 'You must be 18 years or older to create an account.' });
+    }
+    const consentGiven = acceptedPrivacy === true && confirmedAdult === true;
+    if (acceptedPrivacy === false || confirmedAdult === false || (process.env.REQUIRE_SIGNUP_CONSENT === 'true' && (!consentGiven || !dobText))) {
+      return res.status(400).json({ error: 'Please enter your date of birth, accept the Privacy Policy and confirm that you are 18 years or older.' });
     }
 
     try {
@@ -240,6 +255,7 @@ router.post('/register', registerLimiter, async (req, res) => {
       phone: normalizedPhone,
       gender: gender || null,
       dateOfBirth: dateOfBirth || null,
+      ...(consentGiven ? { consentAcceptedAt: new Date(), adultConfirmed: true, consentSource: 'signup' } : {}),
       mustChangePassword: false, // they chose this password themselves, no forced change needed
     });
 

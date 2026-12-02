@@ -182,6 +182,8 @@ export function publicUrl(path) {
 export const api = {
   login: (identifier, password) => request('/api/auth/login', { method: 'POST', body: { identifier, password }, auth: false }),
   register: (payload) => request('/api/auth/register', { method: 'POST', body: payload, auth: false }),
+  requestRegistrationOtp: (phone) => request('/api/auth/register-otp/request', { method: 'POST', body: { phone }, auth: false }),
+  verifyRegistrationOtp: (phone, otp) => request('/api/auth/register-otp/verify', { method: 'POST', body: { phone, otp }, auth: false }),
   requestLoginOtp: (phone) => request('/api/auth/login-otp/request', { method: 'POST', body: { phone }, auth: false }),
   verifyLoginOtp: (phone, otp) => request('/api/auth/login-otp/verify', { method: 'POST', body: { phone, otp }, auth: false }),
   forgotPassword: (loginEmail) => request('/api/auth/forgot-password', { method: 'POST', body: { loginEmail }, auth: false }),
@@ -189,6 +191,9 @@ export const api = {
   resetPassword: (token, newPassword) => request('/api/auth/reset-password', { method: 'POST', body: { token, newPassword }, auth: false }),
   changePassword: (currentPassword, newPassword) => request('/api/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } }),
   getProfile: () => request('/api/profile/me'),
+  // DPDP: accept the Privacy Policy (banner for existing accounts), withdraw consent (deletes the account)
+  acceptPrivacy: () => request('/api/profile/accept-privacy', { method: 'POST', body: { confirmedAdult: true } }),
+  withdrawConsent: (password) => request('/api/profile/withdraw-consent', { method: 'POST', body: { password } }),
   listMyTickets: () => request('/api/profile/tickets'),
   createTicket: (payload) => request('/api/profile/tickets', { method: 'POST', body: payload }),
   getMyTicket: (id) => request(`/api/profile/tickets/${id}`),

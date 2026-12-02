@@ -13,6 +13,7 @@ import { capitalize, cardAspect } from '../lib/format.js';
 import { getDeviceSafetyStatus } from '../native/deviceSafety.js';
 import { evaluateChecks } from '../lib/deviceSafetyChecks.js';
 import { colors } from '../theme/colors.js';
+import PrivacyConsentBanner from '../components/PrivacyConsentBanner.js';
 
 const FIELD_GROUPS = [
   { label: 'Basics', color: '#4f8ef7', fields: ['fullName', 'jobTitle', 'bio', 'photoUrl'] },
@@ -133,6 +134,7 @@ export default function DashboardScreen({ navigation }) {
   ];
 
   return <Screen refreshing={refreshing} onRefresh={() => load(true)}>
+    <PrivacyConsentBanner />
     {profile?.cardActive === false ? <Pressable onPress={() => navigation.navigate('Settings')}>
       <Message>Your card is currently deactivated -- visitors see a "card deactivated" message instead of your profile. Tap to reactivate it.</Message>
     </Pressable> : null}

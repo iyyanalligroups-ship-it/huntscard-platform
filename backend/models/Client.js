@@ -146,6 +146,12 @@ const ClientSchema = new mongoose.Schema(
     customDesignFrontUrl: { type: String, trim: true, default: null },
     customDesignBackUrl: { type: String, trim: true, default: null },
 
+    // ---- DPDP consent (Rules 3 and 10): the person accepted the Privacy Policy and is 18 or older. ----
+    consentAcceptedAt: { type: Date, default: null },
+    adultConfirmed: { type: Boolean, default: false },
+    consentSource: { type: String, enum: ['signup', 'banner', 'admin', null], default: null },
+    consentRecordedBy: { type: String, trim: true, default: null }, // the admin, when staff recorded it on the person's behalf
+
     // True until the client changes their admin-issued temporary
     // password for the first time. The frontend checks this right after
     // login and redirects to a forced change-password screen if true.

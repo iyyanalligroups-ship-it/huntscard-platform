@@ -249,6 +249,9 @@ export const api = {
   pauseMyCard: (cardNumber) => request(`/api/profile/cards/${cardNumber}/pause`, { method: 'POST' }),
   unpauseMyCard: (cardNumber) => request(`/api/profile/cards/${cardNumber}/unpause`, { method: 'POST' }),
   updateProfile: (updates) => request('/api/profile/me', { method: 'PUT', body: updates }),
+  // DPDP: accept the Privacy Policy (banner for existing accounts), withdraw consent (deletes the account)
+  acceptPrivacy: () => request('/api/profile/accept-privacy', { method: 'POST', body: { confirmedAdult: true } }),
+  withdrawConsent: (password) => request('/api/profile/withdraw-consent', { method: 'POST', body: { password } }),
 
   listPlans: () => request('/api/public/plans', { auth: false }),
   // The public tap-page profile -- unauthenticated on purpose, this is
