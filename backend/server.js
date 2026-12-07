@@ -105,6 +105,11 @@ async function main() {
   // Hourly check for the activity backup (and the 120-day clean-up). Set ACTIVITY_BACKUP_SCHEDULER=off to switch it off.
   if (process.env.ACTIVITY_BACKUP_SCHEDULER !== 'off') require('./utils/activityBackup').startScheduler();
 
+  // One JSON line a minute in the pm2 log: memory and event-loop delay (utils/runtimeStats.js). Off with RUNTIME_STATS_INTERVAL_MS=0.
+  const rs = require('./utils/runtimeStats');
+  const runtimeStats = rs.createRuntimeStats({ rssWarnMB: rs.rssWarnFromEnv() });
+  runtimeStats.start(rs.intervalFromEnv());
+
   // pm2 restart / deploy sends SIGTERM: finish the running requests, stop the backup timer, close MongoDB, then exit.
   // An error nobody handled is logged and the process exits with code 1, so pm2 starts a fresh one.
   // Needs pm2 kill_timeout a little above SHUTDOWN_TIMEOUT_MS (default 10s), see the A1 notes.
@@ -112,7 +117,7 @@ async function main() {
   const shutdown = createShutdown({
     server,
     mongoose: require('mongoose'),
-    before: async () => require('./utils/activityBackup').stopScheduler(),
+    before: async () => { runtimeStats.stop(); require('./utils/activityBackup').stopScheduler(); },
     timeoutMs: Number(process.env.SHUTDOWN_TIMEOUT_MS) || 10000,
     flush: () => require('./utils/sentry').flush(2000), // send waiting error reports before exit
   });
