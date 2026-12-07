@@ -1,0 +1,51 @@
+# Runs on every push to main and every pull request that touches the client app.
+# It uses NO secrets and does NOT deploy anything: it installs, runs the tests, builds the site, and prints a security audit.
+name: client app checks
+
+on:
+  push:
+    branches: [main]
+    paths: ['client-app/**', '.github/workflows/client-app-checks.yml']
+  pull_request:
+    paths: ['client-app/**', '.github/workflows/client-app-checks.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: client-app-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: client-app
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: client-app/package-lock.json
+
+      - name: Install dependencies (exactly what package-lock.json says)
+        run: npm ci
+
+      - name: Tests
+        run: npm test
+
+      - name: Build the site (also writes the prerendered SEO pages)
+        # the build needs no real keys; it only checks that the code compiles
+        run: npm run build
+
+      - name: Security audit (shown in the log; does not fail the build yet)
+        # vite 5, react-router 6 and xlsx have findings that need major upgrades or have no fix (see the B15 notes).
+        # Once those are done, remove "continue-on-error" and use: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
