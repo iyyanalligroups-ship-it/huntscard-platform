@@ -1,3 +1,4 @@
+require('./instrument'); // Sentry: must be the first thing loaded; does nothing unless SENTRY_DSN is set
 require('dotenv').config();
 const path = require('path');
 const express = require('express');
@@ -34,6 +35,10 @@ async function main() {
   // Request ID on every request (X-Request-Id header + log lines) and one log line per request, see utils/requestId.js
   app.use(require('./utils/requestId').requestId);
   app.use(require('./utils/requestId').accessLog());
+  app.use(require('./utils/sentry').tagRequest); // same id on error reports (no-op without SENTRY_DSN)
+  // Many routes answer failures themselves with res.status(5xx).json({ error }). Sentry would never see those, so every
+  // 5xx answer is logged with the request id and reported here. What the client receives is NOT changed.
+  app.use(require('./utils/sentry').report5xx);
   app.use(cors());
   app.use(express.json());
   // Private uploads (contact photos, custom card designs) are sent with signed, short-lived links (middleware/privateFiles.js)
@@ -77,6 +82,10 @@ async function main() {
 
   // Basic 404 + error handlers so the app doesn't crash on unexpected input
   app.use((req, res) => res.status(404).json({ error: 'Not found' }));
+  // Reports errors that were thrown and not caught by a route (no-op without SENTRY_DSN). Must come after the routes.
+  require('./utils/sentry').setupErrorHandler(app);
+  // that error is now reported, so the 5xx wrapper above must not report the generic answer a second time
+  app.use((err, req, res, next) => { res.locals.errorReported = true; next(err); });
   app.use((err, req, res, next) => {
     // Upload rejections (oversize / wrong type) that a route didn't catch itself: a clear 400, not a 500.
     if (err && err.name === 'MulterError') {
@@ -102,6 +111,7 @@ async function main() {
     mongoose: require('mongoose'),
     before: async () => require('./utils/activityBackup').stopScheduler(),
     timeoutMs: Number(process.env.SHUTDOWN_TIMEOUT_MS) || 10000,
+    flush: () => require('./utils/sentry').flush(2000), // send waiting error reports before exit
   });
   installProcessHandlers({ shutdown });
 }
