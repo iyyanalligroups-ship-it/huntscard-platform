@@ -11,7 +11,7 @@ function getTransporter() {
   transporter = nodemailer.createTransport({
     host: process.env.SMTP_HOST || 'smtp.zoho.in',
     port: Number(process.env.SMTP_PORT) || 465,
-    secure: true,
+    secure: process.env.SMTP_SECURE !== 'false', // always on for Zoho (port 465); 'false' only so tests can use a local fake server
     ...smtpTimeouts(), // never wait forever on the mail server
     auth: {
       user: process.env.APP_EMAIL,
