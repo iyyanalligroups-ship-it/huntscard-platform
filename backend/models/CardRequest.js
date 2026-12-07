@@ -110,4 +110,9 @@ const CardRequestSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Payment confirmation looks a request up by Razorpay payment id (double-submit check); partial so unpaid requests are not indexed.
+CardRequestSchema.index({ razorpayPaymentId: 1 }, { partialFilterExpression: { razorpayPaymentId: { $type: 'string' } } });
+// Admin request list (filter by status, newest first) and the pending count.
+CardRequestSchema.index({ status: 1, createdAt: -1 });
+
 module.exports = mongoose.model('CardRequest', CardRequestSchema);

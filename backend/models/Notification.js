@@ -21,4 +21,7 @@ const NotificationSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Unread count / mark-all-read / newest-first list for one client.
+NotificationSchema.index({ clientId: 1, read: 1, createdAt: -1 });
+
 module.exports = mongoose.model('Notification', NotificationSchema);

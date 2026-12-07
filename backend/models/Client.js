@@ -236,4 +236,10 @@ ClientSchema.index(
   { unique: true, partialFilterExpression: { loginEmail: { $type: 'string' } } }
 );
 
+// Login, OTP and forgot-password look an account up by phone on every call; without this index each of them reads the whole collection.
+// Not unique on purpose: existing data may hold repeated numbers and a unique build would fail.
+ClientSchema.index({ phone: 1 });
+// Admin lists and exports sort by newest / oldest.
+ClientSchema.index({ createdAt: 1 });
+
 module.exports = mongoose.model('Client', ClientSchema);

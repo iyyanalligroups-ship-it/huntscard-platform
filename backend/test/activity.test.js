@@ -180,6 +180,8 @@ test('refresh keeps the same sid, so it stays one session', async (t) => {
   const next = (await res.json()).token;
   assert.equal(jwt.decode(next).sid, sid);
   assert.equal(jwt.decode(next).sst, jwt.decode(token).sst);
+  // the login session is written in the background: wait for it, then check refresh did not add a second one
+  assert.ok(await waitFor(() => session(sid)), 'the login session was written');
   assert.equal(await ActivitySession.countDocuments({ user: c.clientId }), 1);
 });
 
