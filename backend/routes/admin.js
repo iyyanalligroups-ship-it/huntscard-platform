@@ -1447,10 +1447,14 @@ router.patch('/clients/:clientId', requireAdmin, async (req, res) => {
       updates.publicEmail = clean;
       updates.publicEmailVerified = Boolean(clean);
     }
-    if (instagramUrl !== undefined) updates.instagramUrl = instagramUrl;
-    if (twitterUrl !== undefined) updates.twitterUrl = twitterUrl;
-    if (portfolioUrl !== undefined) updates.portfolioUrl = portfolioUrl;
-    if (huntsworldUrl !== undefined) updates.huntsworldUrl = huntsworldUrl;
+    // same rule as the client's own profile: only http/https links (utils/safeUrl.js)
+    const links = require('../utils/safeUrl').checkLinkFields(
+      { instagramUrl, twitterUrl, portfolioUrl, huntsworldUrl },
+      ['instagramUrl', 'twitterUrl', 'portfolioUrl', 'huntsworldUrl'],
+      { instagramUrl: 'The Instagram link', twitterUrl: 'The Twitter / X link', portfolioUrl: 'The portfolio link', huntsworldUrl: 'The Huntsworld link' }
+    );
+    if (links.error) return res.status(400).json({ error: links.error });
+    for (const [k, v] of Object.entries(links.values)) if (req.body[k] !== undefined) updates[k] = v;
 
     if (loginEmail !== undefined) {
       const normalizedLoginEmail = typeof loginEmail === 'string' ? loginEmail.trim().toLowerCase() : '';

@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const multer = require('multer');
 const { safeExt } = require('../utils/upload');
 const { stringEq } = require('../utils/indexedQuery');
+const { checkLink, checkLinkFields } = require('../utils/safeUrl');
 const bcrypt = require('bcryptjs');
 const { nanoid } = require('nanoid');
 const Razorpay = require('razorpay');
@@ -553,6 +554,10 @@ const EDITABLE_FIELDS = [
   'gender',
   'dateOfBirth',
 ];
+
+// Fields that hold a link: checked on save so a javascript: link can never be stored (utils/safeUrl.js)
+const LINK_FIELDS = ['googleMapsUrl', 'instagramUrl', 'twitterUrl', 'portfolioUrl', 'huntsworldUrl'];
+const LINK_LABELS = { googleMapsUrl: 'The Google Maps link', instagramUrl: 'The Instagram link', twitterUrl: 'The Twitter / X link', portfolioUrl: 'The portfolio link', huntsworldUrl: 'The Huntsworld link' };
 
 // POST /api/profile/accept-privacy { confirmedAdult: true } -- an existing account accepts the Privacy Policy and confirms
 // it is 18 or older (the banner shown on the dashboard to people who signed up before sign-up consent existed).
@@ -1129,6 +1134,10 @@ router.put('/me', requireAuth, async (req, res) => {
     // dateOfBirth Mongoose would otherwise try to cast '' to a Date and
     // throw; for gender, '' isn't one of the enum's allowed values
     // (only 'male'/'female'/'other'/null are) and would fail validation.
+    // Links shown to strangers on the public page: only http/https (see utils/safeUrl.js). "instagram.com/x" is saved as "https://instagram.com/x".
+    const links = checkLinkFields(updates, LINK_FIELDS, LINK_LABELS);
+    if (links.error) return res.status(400).json({ error: links.error });
+    Object.assign(updates, links.values);
     if (updates.dateOfBirth === '') updates.dateOfBirth = null;
     if (updates.gender === '') updates.gender = null;
 
@@ -1141,11 +1150,20 @@ router.put('/me', requireAuth, async (req, res) => {
     // Profile Settings -- which only ever shows active attributes -- can't
     // round-trip a key it was never shown in the first place.
     if (req.body.customAttributes && typeof req.body.customAttributes === 'object') {
-      const activeKeys = new Set((await AttributeDefinition.find({ active: true }).select('key')).map((a) => a.key));
+      const activeDefs = await AttributeDefinition.find({ active: true }).select('key type');
+      const activeKeys = new Set(activeDefs.map((a) => a.key));
+      const urlKeys = new Set(activeDefs.filter((a) => a.type === 'url').map((a) => a.key));
       const current = await Client.findOne({ clientId: req.user.clientId }).select('customAttributes');
       const merged = Object.fromEntries(current?.customAttributes || []);
       for (const [key, value] of Object.entries(req.body.customAttributes)) {
-        if (activeKeys.has(key)) merged[key] = value;
+        if (!activeKeys.has(key)) continue;
+        if (urlKeys.has(key)) {
+          const r = checkLink(value);
+          if (!r.ok) return res.status(400).json({ error: `That link ${r.reason}.` });
+          merged[key] = r.value;
+        } else {
+          merged[key] = value;
+        }
       }
       updates.customAttributes = merged;
     }

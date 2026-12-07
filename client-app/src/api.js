@@ -1,3 +1,4 @@
+import { cleanProfileLinks } from './lib/safeUrl';
 let siteSettingsInFlight = null;
 export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
 
@@ -234,7 +235,7 @@ export const api = {
     request('/api/auth/forgot-password/verify-otp', { method: 'POST', body: { loginEmail, otp }, auth: false }),
   resetPassword: (token, newPassword) =>
     request('/api/auth/reset-password', { method: 'POST', body: { token, newPassword }, auth: false }),
-  getProfile: () => request('/api/profile/me'),
+  getProfile: () => request('/api/profile/me').then(cleanProfileLinks),
   requestPublicEmailOtp: (email) =>
     request('/api/profile/email-verification/request', { method: 'POST', body: { email } }),
   verifyPublicEmailOtp: (email, otp) =>
@@ -261,7 +262,7 @@ export const api = {
   // included ?card=N (see models/Card.js), so this specific card can be
   // individually paused; absent for cards encoded before that existed.
   getPublicProfile: (clientId, cardNumber) =>
-    request(`/api/public/profile/${clientId}${cardNumber ? `?card=${cardNumber}` : ''}`, { auth: false }),
+    request(`/api/public/profile/${clientId}${cardNumber ? `?card=${cardNumber}` : ''}`, { auth: false }).then(cleanProfileLinks),
   // The client's saved AR element positions -- unauthenticated, feeds
   // the live camera AR view (pages/ArView.jsx) the same way
   // getMyArLayout feeds the dashboard editor.

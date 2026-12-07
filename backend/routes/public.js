@@ -437,16 +437,18 @@ router.get('/vcard/:clientId', async (req, res) => {
     return res.status(403).json({ error: 'This card has been deactivated', reason: vcardBlockReason });
   }
 
+  // vCard text values: no line breaks (they would let a value add its own lines) and \ ; , escaped as the format requires
+  const vc = (v) => String(v ?? '').replace(/[\r\n]+/g, ' ').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,');
   const vcard = [
     'BEGIN:VCARD',
     'VERSION:3.0',
-    `FN:${client.fullName || ''}`,
-    client.designation ? `TITLE:${client.designation}` : '',
-    client.jobTitle ? `ORG:${client.jobTitle}` : '',
-    client.phone ? `TEL;TYPE=CELL:${client.phone}` : '',
-    client.publicEmailVerified && client.publicEmail ? `EMAIL:${client.publicEmail}` : '',
-    client.portfolioUrl ? `URL:${client.portfolioUrl}` : '',
-    client.photoUrl ? `PHOTO;VALUE=URI:${client.photoUrl}` : '',
+    `FN:${vc(client.fullName)}`,
+    client.designation ? `TITLE:${vc(client.designation)}` : '',
+    client.jobTitle ? `ORG:${vc(client.jobTitle)}` : '',
+    client.phone ? `TEL;TYPE=CELL:${vc(client.phone)}` : '',
+    client.publicEmailVerified && client.publicEmail ? `EMAIL:${vc(client.publicEmail)}` : '',
+    client.portfolioUrl ? `URL:${String(client.portfolioUrl).replace(/[\r\n]+/g, '')}` : '',
+    client.photoUrl ? `PHOTO;VALUE=URI:${String(client.photoUrl).replace(/[\r\n]+/g, '')}` : '',
     'END:VCARD',
   ]
     .filter(Boolean)
