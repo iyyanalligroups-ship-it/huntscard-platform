@@ -3,6 +3,33 @@
 
 const state = { shuttingDown: false };
 
+const withTimeout = (promise, ms) =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), ms);
+    promise.then((v) => { clearTimeout(timer); resolve(v); }, (e) => { clearTimeout(timer); reject(e); });
+  });
+
+// GET /health  ->  200 { ok:true, status:"ok", db:"up" } when MongoDB answers, 503 when it does not or while the server is
+// shutting down (so a monitor or a load balancer stops sending traffic). It shows nothing else about the server.
+// "ok" is kept from the old { ok: true } answer, so anything that reads it keeps working.
+function createHealthHandler({ mongoose, state: s = state, pingMs = 2000 }) {
+  return async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (s.shuttingDown) return res.status(503).json({ ok: false, status: 'shutting_down', db: 'unknown' });
+    let db = 'down';
+    try {
+      if (mongoose.connection.readyState === 1) {
+        await withTimeout(mongoose.connection.db.admin().ping(), pingMs);
+        db = 'up';
+      }
+    } catch {
+      db = 'down';
+    }
+    const ok = db === 'up';
+    return res.status(ok ? 200 : 503).json({ ok, status: ok ? 'ok' : 'degraded', db });
+  };
+}
+
 // Stop taking new requests, let the running ones finish, stop background timers (before), close MongoDB, then exit.
 // If this takes longer than timeoutMs the process exits anyway (code 1). A second signal while shutting down is ignored.
 function createShutdown({ server, mongoose, before = async () => {}, exit = process.exit, log = console, timeoutMs = 10000, state: s = state, flush = async () => {} }) {
@@ -48,4 +75,4 @@ function installProcessHandlers({ shutdown, proc = process, log = console }) {
   });
 }
 
-module.exports = { state, createShutdown, installProcessHandlers };
+module.exports = { state, createHealthHandler, createShutdown, installProcessHandlers };

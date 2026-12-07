@@ -46,7 +46,8 @@ async function main() {
   // Private uploads (contact photos, custom card designs) are sent with signed, short-lived links (middleware/privateFiles.js)
   app.use(require('./middleware/privateFiles').signPrivateFiles);
 
-  app.get('/health', (req, res) => res.json({ ok: true }));
+  // 200 when MongoDB answers, 503 when it does not or while shutting down (utils/lifecycle.js). Still has "ok" as before.
+  app.get('/health', require('./utils/lifecycle').createHealthHandler({ mongoose: require('mongoose') }));
 
   // Sitemap built from the real public pages + database content, cached ~10 minutes.
   // nginx sends /sitemap.xml here (see client-app/deploy/nginx-seo.conf.example).
