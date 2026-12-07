@@ -41,6 +41,8 @@ async function main() {
   app.use(require('./utils/sentry').report5xx);
   app.use(cors());
   app.use(express.json());
+  // Removes "$..." keys (NoSQL injection) from the body and the query string, see middleware/sanitizeInput.js
+  app.use(require('./middleware/sanitizeInput').sanitizeInput);
   // Private uploads (contact photos, custom card designs) are sent with signed, short-lived links (middleware/privateFiles.js)
   app.use(require('./middleware/privateFiles').signPrivateFiles);
 
