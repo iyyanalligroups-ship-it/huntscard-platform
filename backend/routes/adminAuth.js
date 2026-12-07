@@ -20,7 +20,7 @@ const router = express.Router();
 // This route is shared by both the web admin dashboard and the encode
 // tool, so the change applies to both.
 // POST /api/admin/auth/login
-router.post('/login', adminLoginLimiter, async (req, res) => {
+router.post('/login', adminLoginLimiter, require('../middleware/rateLimit').adminLoginAccount, async (req, res) => {
   try {
     const email = str(req.body.email);
     const password = str(req.body.password);

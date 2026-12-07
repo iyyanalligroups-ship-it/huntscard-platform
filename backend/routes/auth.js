@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const rateLimit = require('express-rate-limit');
+const rl = require('../middleware/rateLimit'); // per-account / extra per-IP limits, see that file
 const { nanoid } = require('nanoid');
 const { requireAuth } = require('../middleware/auth');
 const { str } = require('../utils/upload');
@@ -95,7 +96,7 @@ function normalizePhone(value) {
 // Sends an OTP before an account exists. The temporary record is kept in a
 // separate collection so an unverified phone number is never stored as a
 // Client account.
-router.post('/register-otp/request', otpLimiter, async (req, res) => {
+router.post('/register-otp/request', otpLimiter, rl.otpSendAccount, async (req, res) => {
   try {
     const phone = normalizePhone(req.body.phone);
     if (!/^\d{10}$/.test(phone)) {
@@ -137,7 +138,7 @@ router.post('/register-otp/request', otpLimiter, async (req, res) => {
 // POST /api/auth/register-otp/verify
 // A successful OTP check returns a short-lived signed proof. /register
 // requires that proof and verifies that it belongs to the submitted phone.
-router.post('/register-otp/verify', otpLimiter, async (req, res) => {
+router.post('/register-otp/verify', otpLimiter, rl.verifyAccount, async (req, res) => {
   try {
     const phone = normalizePhone(req.body.phone);
     const otp = str(req.body.otp);
@@ -280,7 +281,7 @@ router.post('/register', registerLimiter, async (req, res) => {
 // POST /api/auth/login
 // Accepts EITHER the login email or the phone number as the identifier --
 // same shared password either way.
-router.post('/login', loginLimiter, async (req, res) => {
+router.post('/login', loginLimiter, rl.loginAccount, async (req, res) => {
   try {
     const identifier = str(req.body.identifier);
     const password = str(req.body.password);
@@ -326,7 +327,7 @@ router.post('/login', loginLimiter, async (req, res) => {
 // request and a password reset in flight at the same time can't clobber
 // each other. This endpoint intentionally tells the UI when a number is not
 // registered, so the user can be directed to registration first.
-router.post('/login-otp/request', async (req, res) => {
+router.post('/login-otp/request', rl.otpSendIp, rl.otpSendAccount, async (req, res) => {
   try {
     const phone = normalizePhone(req.body.phone);
     if (!/^\d{10}$/.test(phone)) {
@@ -371,7 +372,7 @@ router.post('/login-otp/request', async (req, res) => {
 // POST /api/auth/login-otp/verify
 // Same response shape as POST /login, so the frontend's existing session
 // handling works unchanged regardless of which method logged the client in.
-router.post('/login-otp/verify', async (req, res) => {
+router.post('/login-otp/verify', rl.verifyIp, rl.verifyAccount, async (req, res) => {
   try {
     const phone = str(req.body.phone);
     const otp = str(req.body.otp);
@@ -458,7 +459,7 @@ router.post('/change-password', requireAuth, async (req, res) => {
 // to enumerate registered accounts. A too-soon resend (see loginOtpLastSentAt
 // above for the same pattern on the phone-login flow) silently no-ops
 // instead of erroring, for the same enumeration-safety reason.
-router.post('/forgot-password', otpLimiter, async (req, res) => {
+router.post('/forgot-password', otpLimiter, rl.otpSendAccount, async (req, res) => {
   try {
     const loginEmail = str(req.body.loginEmail);
     if (!loginEmail) return res.status(400).json({ error: 'loginEmail is required' });
@@ -498,7 +499,7 @@ router.post('/forgot-password', otpLimiter, async (req, res) => {
 // "not guessable, no attempt-limiting needed" reasoning below) is completely
 // unchanged by this OTP step being added in front of it. Clears the OTP
 // fields immediately on success so the code can't be reused.
-router.post('/forgot-password/verify-otp', otpLimiter, async (req, res) => {
+router.post('/forgot-password/verify-otp', otpLimiter, rl.verifyAccount, async (req, res) => {
   try {
     const loginEmail = str(req.body.loginEmail);
     const otp = str(req.body.otp);
