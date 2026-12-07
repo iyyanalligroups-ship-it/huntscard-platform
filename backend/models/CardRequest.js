@@ -110,9 +110,12 @@ const CardRequestSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Payment confirmation looks a request up by Razorpay payment id (double-submit check); partial so unpaid requests are not indexed.
-CardRequestSchema.index({ razorpayPaymentId: 1 }, { partialFilterExpression: { razorpayPaymentId: { $type: 'string' } } });
+// Payment confirmation looks a request up by Razorpay payment id (double-submit check).
+CardRequestSchema.index({ razorpayPaymentId: 1 }, { partialFilterExpression: { razorpayPaymentId: { $type: 'string' } } }); // partial: only real ids; query with stringEq() from utils/indexedQuery
 // Admin request list (filter by status, newest first) and the pending count.
 CardRequestSchema.index({ status: 1, createdAt: -1 });
+
+// A client's own request history, newest first (no in-memory sort).
+CardRequestSchema.index({ clientId: 1, createdAt: -1 });
 
 module.exports = mongoose.model('CardRequest', CardRequestSchema);

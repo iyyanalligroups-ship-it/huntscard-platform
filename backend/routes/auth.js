@@ -236,7 +236,7 @@ router.post('/register', registerLimiter, async (req, res) => {
     }
 
     if (normalizedEmail) {
-      const existing = await Client.findOne({ loginEmail: normalizedEmail });
+      const existing = await Client.findOne(Client.byLoginEmail(normalizedEmail));
       if (existing) {
         return res.status(409).json({ error: 'An account with this email already exists. Try logging in instead.' });
       }
@@ -290,7 +290,7 @@ router.post('/login', loginLimiter, rl.loginAccount, async (req, res) => {
     }
 
     const client = await Client.findOne({
-      $or: [{ loginEmail: identifier.toLowerCase() }, { phone: identifier }],
+      $or: [Client.byLoginEmail(identifier.toLowerCase()), { phone: identifier }],
     });
     // Same generic error whether the identifier doesn't exist or the
     // password is wrong -- don't reveal which one it was, that helps
@@ -464,7 +464,7 @@ router.post('/forgot-password', otpLimiter, rl.otpSendAccount, async (req, res) 
     const loginEmail = str(req.body.loginEmail);
     if (!loginEmail) return res.status(400).json({ error: 'loginEmail is required' });
 
-    const client = await Client.findOne({ loginEmail: loginEmail.toLowerCase() });
+    const client = await Client.findOne(Client.byLoginEmail(loginEmail.toLowerCase()));
     // Password reset here is for client accounts only. An admin/staff email must not get a code
     // (admins reset through the admin panel), so say so instead of pretending a code was sent.
     if (!client && (await Admin.exists({ email: loginEmail.trim().toLowerCase() }))) {
@@ -507,7 +507,7 @@ router.post('/forgot-password/verify-otp', otpLimiter, rl.verifyAccount, async (
       return res.status(400).json({ error: 'loginEmail and otp are required' });
     }
 
-    const client = await Client.findOne({ loginEmail: loginEmail.toLowerCase() });
+    const client = await Client.findOne(Client.byLoginEmail(loginEmail.toLowerCase()));
     if (!client || !client.resetOtpHash || !client.resetOtpExpiresAt) {
       return res.status(400).json({ error: 'Invalid or expired code. Request a new one.' });
     }

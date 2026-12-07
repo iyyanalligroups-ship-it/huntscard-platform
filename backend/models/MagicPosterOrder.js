@@ -74,8 +74,8 @@ const MagicPosterOrderSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Payment confirmation looks an order up by Razorpay payment id; partial so unpaid orders are not indexed.
-MagicPosterOrderSchema.index({ razorpayPaymentId: 1 }, { partialFilterExpression: { razorpayPaymentId: { $type: 'string' } } });
+// Payment confirmation looks an order up by Razorpay payment id.
+MagicPosterOrderSchema.index({ razorpayPaymentId: 1 }, { partialFilterExpression: { razorpayPaymentId: { $type: 'string' } } }); // partial: only real ids; query with stringEq() from utils/indexedQuery
 // Admin 'paid and still to be ordered' count.
 MagicPosterOrderSchema.index({ paymentStatus: 1, status: 1 });
 

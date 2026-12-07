@@ -5,6 +5,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const multer = require('multer');
 const { safeExt } = require('../utils/upload');
+const { stringEq } = require('../utils/indexedQuery');
 const bcrypt = require('bcryptjs');
 const { nanoid } = require('nanoid');
 const Razorpay = require('razorpay');
@@ -1601,7 +1602,7 @@ router.post('/upgrade-confirm', requireAuth, async (req, res) => {
     // Matters more now than it used to: this route also mints physical
     // Card placeholders (see below), and a duplicate confirm would mint
     // duplicates nobody actually paid for.
-    const existingRequest = await CardRequest.findOne({ razorpayPaymentId: razorpay_payment_id });
+    const existingRequest = await CardRequest.findOne({ razorpayPaymentId: stringEq(razorpay_payment_id) });
     if (existingRequest) return res.status(200).json(existingRequest);
 
     const checkoutRequest = await CardRequest.findOne({
@@ -2022,7 +2023,7 @@ router.post('/magic-poster/confirm', requireAuth, async (req, res) => {
 
     // A retried/duplicate confirm for a payment already recorded -- return
     // the existing order instead of re-running the write below.
-    const existing = await MagicPosterOrder.findOne({ razorpayPaymentId: razorpay_payment_id });
+    const existing = await MagicPosterOrder.findOne({ razorpayPaymentId: stringEq(razorpay_payment_id) });
     if (existing) return res.status(200).json(existing);
 
     // Must be the SAME order this client created at checkout-start -- stops
@@ -2128,7 +2129,7 @@ router.post('/new-card-order', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'This plan has no price set yet -- ask admin to set one.' });
     }
 
-    const existing = await Client.findOne({ loginEmail: recipientEmail.toLowerCase() });
+    const existing = await Client.findOne(Client.byLoginEmail(recipientEmail.toLowerCase()));
     if (existing) {
       return res.status(409).json({ error: 'An account with this email already exists.' });
     }
@@ -2208,7 +2209,7 @@ router.post('/new-card-confirm', requireAuth, async (req, res) => {
     // Card placeholders, not just the CardRequest audit row). The recipient-
     // email check further down already catches most duplicate calls too,
     // but this fires first and avoids relying on that as the only guard.
-    const existingRequest = await CardRequest.findOne({ razorpayPaymentId: razorpay_payment_id });
+    const existingRequest = await CardRequest.findOne({ razorpayPaymentId: stringEq(razorpay_payment_id) });
     if (existingRequest) return res.status(200).json(existingRequest);
 
     // Same reasoning as upgrade-confirm above: design fields don't affect
@@ -2246,7 +2247,7 @@ router.post('/new-card-confirm', requireAuth, async (req, res) => {
     }
     const primaryVariantId = variantBreakdown[0]?.variantId || null;
 
-    const existing = await Client.findOne({ loginEmail: recipientEmail.toLowerCase() });
+    const existing = await Client.findOne(Client.byLoginEmail(recipientEmail.toLowerCase()));
     if (existing) {
       // Payment already succeeded at this point -- can't silently drop it.
       // Surface this clearly so admin can sort it out manually rather than

@@ -150,6 +150,7 @@ const thenable = (result) => Object.assign(Promise.resolve(result), { select: ()
 const clients = new Map(); // phone -> record
 const sms = [];
 fake('models/Client.js', {
+  byLoginEmail: (e) => ({ loginEmail: e }),
   findOne: (q) => thenable(q.phone ? clients.get(q.phone) || null : null),
   create: async (d) => d,
 });

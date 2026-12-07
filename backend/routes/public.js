@@ -16,6 +16,7 @@ const Notification = require('../models/Notification');
 const Card = require('../models/Card');
 const CardTicket = require('../models/CardTicket');
 const { sendPushToClient } = require('../utils/push');
+const { stringEq } = require('../utils/indexedQuery');
 const ArLayout = require('../models/ArLayout');
 const ArIcon = require('../models/ArIcon');
 const MagicArt = require('../models/MagicArt');
@@ -155,7 +156,7 @@ router.post('/shop-order', publicWriteLimiter, async (req, res) => {
       return res.status(400).json({ error: 'This plan has no price set yet -- contact us to order it manually.' });
     }
 
-    const existing = await Client.findOne({ loginEmail: loginEmail.toLowerCase() });
+    const existing = await Client.findOne(Client.byLoginEmail(loginEmail.toLowerCase()));
     if (existing) {
       return res.status(409).json({ error: 'An account with this email already exists. Try logging in instead.' });
     }
@@ -206,7 +207,7 @@ router.post('/shop-confirm', publicWriteLimiter, async (req, res) => {
     }
 
     // One payment buys one account. Without this a single paid order could be replayed for any number of emails.
-    if (await CardRequest.findOne({ razorpayPaymentId: razorpay_payment_id })) {
+    if (await CardRequest.findOne({ razorpayPaymentId: stringEq(razorpay_payment_id) })) {
       return res.status(409).json({ error: 'This payment has already been used.' });
     }
 
@@ -229,7 +230,7 @@ router.post('/shop-confirm', publicWriteLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Front and back design uploads are required for this plan.' });
     }
 
-    const existing = await Client.findOne({ loginEmail: loginEmail.toLowerCase() });
+    const existing = await Client.findOne(Client.byLoginEmail(loginEmail.toLowerCase()));
     if (existing) {
       // Payment already succeeded -- don't lose track of it even though
       // we can't create the account. Surface the payment ID so support

@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { stringEq } = require('../utils/indexedQuery');
 
 // This is the MVP field set we scoped in chat: name, phone, whatsapp, email,
 // one social link, portfolio URL, Huntsworld link. Expand toward the full
@@ -241,5 +242,14 @@ ClientSchema.index(
 ClientSchema.index({ phone: 1 });
 // Admin lists and exports sort by newest / oldest.
 ClientSchema.index({ createdAt: 1 });
+
+// The unique email index above only holds accounts that HAVE an email (partial index). MongoDB uses a partial index only when the
+// query itself says the value is a string, so look accounts up with this instead of { loginEmail: x }: same result, but indexed.
+ClientSchema.statics.byLoginEmail = function byLoginEmail(email) {
+  return { loginEmail: stringEq(email) };
+};
+
+// Admin "paid but chip not encoded yet" list.
+ClientSchema.index({ paid: 1, chipEncoded: 1 });
 
 module.exports = mongoose.model('Client', ClientSchema);

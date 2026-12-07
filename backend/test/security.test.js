@@ -27,6 +27,7 @@ let clientRecord = null;
 let createdClient = null;
 const thenable = (result) => Object.assign(Promise.resolve(result), { select: () => Promise.resolve(result) });
 fake('models/Client.js', {
+  byLoginEmail: (e) => ({ loginEmail: e }),
   findOne: (q) => {
     calls.clientFindOne.push(q);
     return thenable(clientRecord);

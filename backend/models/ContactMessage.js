@@ -35,4 +35,7 @@ const ContactMessageSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Admin inbox: newest first.
+ContactMessageSchema.index({ createdAt: -1 });
+
 module.exports = mongoose.model('ContactMessage', ContactMessageSchema);

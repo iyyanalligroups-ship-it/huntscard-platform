@@ -125,7 +125,7 @@ function fake(modPath, exports) {
 }
 const findOneCalls = [];
 const thenable = (result) => Object.assign(Promise.resolve(result), { select: () => Promise.resolve(result) });
-fake('models/Client.js', { findOne: (q) => { findOneCalls.push(q); return thenable(null); }, create: async (d) => d });
+fake('models/Client.js', { byLoginEmail: (e) => ({ loginEmail: e }), findOne: (q) => { findOneCalls.push(q); return thenable(null); }, create: async (d) => d });
 fake('models/RegistrationOtp.js', { findOne: async () => null, findOneAndUpdate: async () => ({}), deleteOne: async () => {} });
 fake('utils/sms.js', { sendSms: async () => {} });
 fake('routes/appointments.js', { claimAppointmentRequests: async () => {} });

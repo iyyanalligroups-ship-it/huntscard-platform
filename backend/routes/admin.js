@@ -1196,7 +1196,7 @@ router.post('/clients/verify/request', requireAdmin, verifyLimiter, async (req, 
     if (!target) {
       return res.status(400).json({ error: channel === 'phone' ? 'Phone number must be exactly 10 digits.' : 'Enter a valid email address.' });
     }
-    const taken = channel === 'phone' ? await Client.exists({ phone: target }) : await Client.exists({ loginEmail: target });
+    const taken = channel === 'phone' ? await Client.exists({ phone: target }) : await Client.exists(Client.byLoginEmail(target));
     if (taken) {
       return res.status(409).json({ error: channel === 'phone' ? 'A client with this phone number already exists.' : 'A client with this email already exists.' });
     }

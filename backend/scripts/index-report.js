@@ -7,6 +7,7 @@
 require('dotenv').config();
 const mongoose = require('mongoose');
 const { summarizePlan, verdict } = require('../utils/queryPlan');
+const { stringEq } = require('../utils/indexedQuery');
 
 const Client = require('../models/Client');
 const Card = require('../models/Card');
@@ -20,15 +21,16 @@ const ContactMessage = require('../models/ContactMessage');
 const SAMPLE_ID = 'zz-sample-not-real';
 const QUERIES = [
   ['Client: login by phone', Client, { phone: '9999999999' }],
-  ['Client: login by email', Client, { loginEmail: 'x@example.com' }],
+  ['Client: login by email', Client, Client.byLoginEmail('x@example.com')],
+  ['Client: login (email or phone)', Client, { $or: [Client.byLoginEmail('x@example.com'), { phone: '9999999999' }] }],
   ['Client: by clientId', Client, { clientId: SAMPLE_ID }],
   ['Client: admin list, oldest first', Client, {}, { createdAt: 1 }],
   ['Client: paid and not chip-encoded', Client, { paid: true, chipEncoded: false }],
   ['Card: client + card number', Card, { clientId: SAMPLE_ID, cardNumber: 1 }],
-  ['CardRequest: by Razorpay payment id', CardRequest, { razorpayPaymentId: 'pay_sample' }],
+  ['CardRequest: by Razorpay payment id', CardRequest, { razorpayPaymentId: stringEq('pay_sample') }],
   ['CardRequest: pending, newest first', CardRequest, { status: 'pending' }, { createdAt: -1 }],
   ['CardRequest: client history', CardRequest, { clientId: SAMPLE_ID }, { createdAt: -1 }],
-  ['MagicPosterOrder: by Razorpay payment id', MagicPosterOrder, { razorpayPaymentId: 'pay_sample' }],
+  ['MagicPosterOrder: by Razorpay payment id', MagicPosterOrder, { razorpayPaymentId: stringEq('pay_sample') }],
   ['MagicPosterOrder: paid and ordered count', MagicPosterOrder, { paymentStatus: 'paid', status: 'ordered' }],
   ['Notification: unread for a client', Notification, { clientId: SAMPLE_ID, read: false }, { createdAt: -1 }],
   ['Contact: by client', Contact, { clientId: SAMPLE_ID }],
