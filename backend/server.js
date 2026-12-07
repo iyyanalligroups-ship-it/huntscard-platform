@@ -86,9 +86,21 @@ async function main() {
   });
 
   const port = process.env.PORT || 4000;
-  app.listen(port, () => console.log(`[server] huntsTAG backend listening on port ${port}`));
+  const server = app.listen(port, () => console.log(`[server] huntsTAG backend listening on port ${port}`));
   // Hourly check for the activity backup (and the 120-day clean-up). Set ACTIVITY_BACKUP_SCHEDULER=off to switch it off.
   if (process.env.ACTIVITY_BACKUP_SCHEDULER !== 'off') require('./utils/activityBackup').startScheduler();
+
+  // pm2 restart / deploy sends SIGTERM: finish the running requests, stop the backup timer, close MongoDB, then exit.
+  // An error nobody handled is logged and the process exits with code 1, so pm2 starts a fresh one.
+  // Needs pm2 kill_timeout a little above SHUTDOWN_TIMEOUT_MS (default 10s), see the A1 notes.
+  const { createShutdown, installProcessHandlers } = require('./utils/lifecycle');
+  const shutdown = createShutdown({
+    server,
+    mongoose: require('mongoose'),
+    before: async () => require('./utils/activityBackup').stopScheduler(),
+    timeoutMs: Number(process.env.SHUTDOWN_TIMEOUT_MS) || 10000,
+  });
+  installProcessHandlers({ shutdown });
 }
 
 main().catch((err) => {
