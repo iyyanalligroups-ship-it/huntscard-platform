@@ -1,0 +1,10 @@
+# Content-Security-Policy for huntstag.com, in REPORT-ONLY mode (the browser only prints warnings, nothing is blocked).
+# Not deployed. See ../SECURITY_HEADERS_CSP.md for the steps.
+#
+# Save this as /etc/nginx/snippets/huntstag-csp.conf and put   include snippets/huntstag-csp.conf;   inside
+# `location / { ... }` of the huntstag.com server block (the location that serves the pages).
+# Why inside the location: nginx drops every server-level add_header in a location that has its own add_header
+# (and `location /` already has Cache-Control), so a header placed only at server level would never be sent.
+#
+# One line, on purpose (nginx needs the whole value in one string).
+add_header Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.googletagmanager.com https://connect.facebook.net https://checkout.razorpay.com https://www.gstatic.com; script-src-attr 'unsafe-hashes' 'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' blob: data: https://api.huntstag.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://stats.g.doubleclick.net https://www.facebook.com https://connect.facebook.net https://api.razorpay.com https://lumberjack.razorpay.com https://www.gstatic.com; worker-src 'self' blob:; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://checkout.razorpay.com https://api.razorpay.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
