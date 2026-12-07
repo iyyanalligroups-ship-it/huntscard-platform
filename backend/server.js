@@ -31,6 +31,9 @@ async function main() {
   // rate limiting either. '1' means trust exactly one hop -- the nginx
   // proxy immediately in front of this process, not an arbitrary chain.
   app.set('trust proxy', 1);
+  // Request ID on every request (X-Request-Id header + log lines) and one log line per request, see utils/requestId.js
+  app.use(require('./utils/requestId').requestId);
+  app.use(require('./utils/requestId').accessLog());
   app.use(cors());
   app.use(express.json());
   // Private uploads (contact photos, custom card designs) are sent with signed, short-lived links (middleware/privateFiles.js)
@@ -81,7 +84,7 @@ async function main() {
       return res.status(400).json({ error: msg });
     }
     if (err && /^Only .* allowed/.test(err.message || '')) return res.status(400).json({ error: err.message });
-    console.error('[unhandled]', err);
+    console.error(`[unhandled] ${req.id || '-'} ${req.method} ${String(req.originalUrl || req.url || '').split('?')[0]}`, err);
     res.status(500).json({ error: 'Internal server error' });
   });
 
