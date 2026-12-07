@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { timeoutSignal, num } = require('./outbound');
 
 // Server-to-server client for huntsworld's HuntsTAG-coupon bridge (see
 // huntsworld/server/routes/huntstagCouponRoute.js and
@@ -26,6 +27,7 @@ async function callHuntsworld(path, body) {
     method: 'POST',
     headers: signedHeaders(bodyString),
     body: bodyString,
+    signal: timeoutSignal(num(process.env.OUTBOUND_TIMEOUT_MS, 15000)), // Huntsworld not answering must not hang the request
   });
   const data = await res.json().catch(() => ({}));
   return { ok: res.ok, status: res.status, data };

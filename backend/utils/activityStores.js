@@ -103,6 +103,7 @@ function googleTokenSource({ clientId, clientSecret, refreshToken, fetchImpl = f
     const res = await fetchImpl(GOOGLE_TOKEN_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      signal: AbortSignal.timeout(15000),
       body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, refresh_token: refreshToken, grant_type: 'refresh_token' }),
     });
     const data = await res.json().catch(() => ({}));

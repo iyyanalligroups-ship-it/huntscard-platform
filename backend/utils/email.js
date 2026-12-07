@@ -1,4 +1,5 @@
 const nodemailer = require('nodemailer');
+const { getBreaker, smtpTimeouts, isNetworkFailure } = require('./outbound');
 
 // Zoho Mail SMTP -- built lazily (not at require-time) so a missing
 // APP_EMAIL/APP_PASSWORD during local dev doesn't crash the whole server on
@@ -11,6 +12,7 @@ function getTransporter() {
     host: process.env.SMTP_HOST || 'smtp.zoho.in',
     port: Number(process.env.SMTP_PORT) || 465,
     secure: true,
+    ...smtpTimeouts(), // never wait forever on the mail server
     auth: {
       user: process.env.APP_EMAIL,
       pass: process.env.APP_PASSWORD,
@@ -29,14 +31,14 @@ async function sendEmail(to, subject, body) {
     return;
   }
   try {
-    await t.sendMail({
+    await getBreaker('mail').run(() => t.sendMail({
       from: `HuntsTAG <${process.env.APP_EMAIL}>`,
       to,
       subject,
       text: content?.text || '',
       ...(content?.html ? { html: content.html } : {}),
       ...(content?.replyTo ? { replyTo: content.replyTo } : {}),
-    });
+    }), isNetworkFailure);
     console.log(`[EMAIL] sent to ${to}: ${subject}`);
   } catch (err) {
     console.error(`[EMAIL] failed to send to ${to}:`, err.message);

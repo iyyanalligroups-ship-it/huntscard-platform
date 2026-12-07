@@ -1,5 +1,6 @@
 const webpush = require('web-push');
 const PushSubscription = require('../models/PushSubscription');
+const { num } = require('./outbound');
 
 // Lazily configured, same reasoning as email.js's getTransporter() -- a
 // missing WEB_PUSH_* env var during local dev shouldn't crash the whole
@@ -35,7 +36,7 @@ async function sendPushToClient(clientId, payload) {
   await Promise.all(
     subs.map(async (sub) => {
       try {
-        await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, body);
+        await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, body, { timeout: num(process.env.PUSH_TIMEOUT_MS, 10000) });
       } catch (err) {
         if (err.statusCode === 404 || err.statusCode === 410) {
           await PushSubscription.deleteOne({ _id: sub._id });

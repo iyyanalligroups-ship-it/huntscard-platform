@@ -46,6 +46,7 @@ router.get('/google/callback', async (req, res) => {
     const tokenRes = await fetch(GOOGLE_TOKEN_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      signal: AbortSignal.timeout(15000),
       body: new URLSearchParams({ code: String(req.query.code), client_id: cfg.clientId, client_secret: cfg.clientSecret, redirect_uri: cfg.redirectUri, grant_type: 'authorization_code' }),
     });
     const tokens = await tokenRes.json().catch(() => ({}));
@@ -281,7 +282,7 @@ router.post('/google/disconnect', async (req, res) => {
     const s = await ActivityBackupSettings.load();
     if (s.drive?.refreshTokenEnc) {
       try {
-        await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(decryptSecret(s.drive.refreshTokenEnc))}`, { method: 'POST' });
+        await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(decryptSecret(s.drive.refreshTokenEnc))}`, { method: 'POST', signal: AbortSignal.timeout(15000) });
       } catch { /* revoking is best-effort; the saved token is removed either way */ }
     }
     const set = { 'drive.refreshTokenEnc': null, 'drive.email': null, 'drive.connectedAt': null };

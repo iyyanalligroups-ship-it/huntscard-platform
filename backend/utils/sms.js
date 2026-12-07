@@ -3,6 +3,7 @@
 // integration surface). Errors are logged but never thrown: an OTP the
 // client never receives just means they'll hit "Incorrect code"/ask for a
 // new one, which is a much better failure mode than a 500 on login.
+const { timeoutSignal, getBreaker, isNetworkFailure, num } = require('./outbound');
 const CHENNAISMS_BASE_URL = 'https://online.chennaisms.com/api/mt/SendSMS';
 
 async function sendSms(phone, message) {
@@ -17,9 +18,15 @@ async function sendSms(phone, message) {
     text: message,
   });
 
+  // Timeout + circuit breaker: when the gateway is down, calls stop waiting on it and stop piling up.
+  const breaker = getBreaker('sms');
   try {
-    const res = await fetch(`${CHENNAISMS_BASE_URL}?${params.toString()}`);
-    const body = await res.text();
+    const { res, body } = await breaker.run(async () => {
+      const r = await fetch(`${CHENNAISMS_BASE_URL}?${params.toString()}`, { signal: timeoutSignal(num(process.env.SMS_TIMEOUT_MS, 10000)) });
+      const text = await r.text();
+      if (r.status >= 500) { const e = new Error(`HTTP ${r.status}`); e.code = 'ESOCKET'; throw e; } // gateway is down: counts as a failure
+      return { res: r, body: text };
+    }, isNetworkFailure);
     if (!res.ok) {
       console.error(`[SMS] ChennaiSMS request failed (${res.status}) for ${phone}:`, body);
       return;
