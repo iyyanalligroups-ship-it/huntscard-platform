@@ -89,6 +89,22 @@ test('development log line is readable, starts with the id, and also has no quer
   assert.ok(!lines[0].includes('secret'));
 });
 
+test('LOG_FORMAT=json gives JSON lines without NODE_ENV=production, LOG_FORMAT=text overrides production', async () => {
+  const a = [];
+  const s1 = await start({ LOG_FORMAT: 'json' }, a);
+  await get(s1.port, '/ping');
+  await settle();
+  s1.server.close();
+  assert.equal(JSON.parse(a[0]).path, '/ping');
+
+  const b = [];
+  const s2 = await start({ NODE_ENV: 'production', LOG_FORMAT: 'text' }, b);
+  await get(s2.port, '/ping');
+  await settle();
+  s2.server.close();
+  assert.throws(() => JSON.parse(b[0]));
+});
+
 test('every request gets its own id', async () => {
   const { server, port } = await start({ NODE_ENV: 'production' }, []);
   const a = await get(port, '/ping');

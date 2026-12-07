@@ -21,7 +21,8 @@ const pathOf = (req) => String(req.originalUrl || req.url || '').split('?')[0];
 // One JSON line per request (production) or a readable line (development), written when the response is finished.
 // write() is injectable so tests can capture the lines.
 function accessLog({ env = process.env, write = (line) => console.log(line) } = {}) {
-  const json = env.NODE_ENV === 'production';
+  // JSON lines when NODE_ENV=production, or when LOG_FORMAT=json is set (without touching NODE_ENV); LOG_FORMAT=text forces the readable line
+  const json = env.LOG_FORMAT ? env.LOG_FORMAT === 'json' : env.NODE_ENV === 'production';
   return (req, res, next) => {
     const start = process.hrtime.bigint();
     res.on('finish', () => {
