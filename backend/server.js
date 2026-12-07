@@ -40,7 +40,8 @@ async function main() {
   // 5xx answer is logged with the request id and reported here. What the client receives is NOT changed.
   app.use(require('./utils/sentry').report5xx);
   app.use(cors());
-  app.use(express.json());
+  // JSON bodies: 1mb limit (JSON_BODY_LIMIT in .env), see middleware/bodyParsers.js
+  app.use(require('./middleware/bodyParsers').createBodyParsers());
   // Removes "$..." keys (NoSQL injection) from the body and the query string, see middleware/sanitizeInput.js
   app.use(require('./middleware/sanitizeInput').sanitizeInput);
   // Private uploads (contact photos, custom card designs) are sent with signed, short-lived links (middleware/privateFiles.js)
@@ -90,6 +91,9 @@ async function main() {
   // that error is now reported, so the 5xx wrapper above must not report the generic answer a second time
   app.use((err, req, res, next) => { res.locals.errorReported = true; next(err); });
   app.use((err, req, res, next) => {
+    // Body too big / not valid JSON: the client's mistake -> 413 / 400, not a 500
+    const bodyErr = require('./middleware/bodyParsers').bodyErrorResponse(err);
+    if (bodyErr) return res.status(bodyErr.status).json({ error: bodyErr.error });
     // Upload rejections (oversize / wrong type) that a route didn't catch itself: a clear 400, not a 500.
     if (err && err.name === 'MulterError') {
       const msg = err.code === 'LIMIT_FILE_SIZE' ? 'File is too large.' : err.message;
