@@ -108,6 +108,8 @@ async function main() {
   const server = app.listen(port, () => console.log(`[server] huntsTAG backend listening on port ${port}`));
   // Hourly check for the activity backup (and the 120-day clean-up). Set ACTIVITY_BACKUP_SCHEDULER=off to switch it off.
   if (process.env.ACTIVITY_BACKUP_SCHEDULER !== 'off') require('./utils/activityBackup').startScheduler();
+  // Hourly: delete the accounts whose consent-withdrawal cooling-off period is over (utils/withdrawal.js). WITHDRAWAL_PURGE_SCHEDULER=off switches it off.
+  if (process.env.WITHDRAWAL_PURGE_SCHEDULER !== 'off') require('./utils/withdrawal').startPurgeScheduler();
 
   // One JSON line a minute in the pm2 log: memory and event-loop delay (utils/runtimeStats.js). Off with RUNTIME_STATS_INTERVAL_MS=0.
   const rs = require('./utils/runtimeStats');

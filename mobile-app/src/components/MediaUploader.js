@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import SafeImage from './SafeImage.js';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { resolveAssetUrl } from '../api/client.js';
@@ -60,7 +61,7 @@ export default function MediaUploader({ title, description, hint, uri, type = 'i
       <View style={[styles.preview, { height: previewHeight, opacity: busy ? 0.5 : 1 }]}>
         {extraPreview || (resolved ? (
           type === 'video' ? <NativeVideo uri={resolved} style={StyleSheet.absoluteFill} muted />
-            : <Image source={{ uri: resolved }} style={StyleSheet.absoluteFill} resizeMode={contain ? 'contain' : 'cover'} />
+            : <SafeImage source={{ uri: resolved }} style={StyleSheet.absoluteFill} resizeMode={contain ? 'contain' : 'cover'} />
         ) : <View style={styles.empty}><Glyph name={kind === 'model' ? 'box' : 'image'} size={22} color={colors.text} /><Text style={styles.hint}>Nothing uploaded yet</Text></View>)}
       </View>
       <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>

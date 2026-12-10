@@ -307,6 +307,9 @@ router.post('/login', loginLimiter, rl.loginAccount, async (req, res) => {
     if (client.blocked) {
       return res.status(403).json({ error: 'This account has been blocked. Contact support.' });
     }
+    if (client.withdrawalRequestedAt) {
+      return res.status(403).json({ error: require('../utils/withdrawal').closedMessage(client), code: 'ACCOUNT_CLOSED' });
+    }
 
     const token = signToken(client, beginSession(req, client));
     res.json({
@@ -340,6 +343,9 @@ router.post('/login-otp/request', rl.otpSendIp, rl.otpSendAccount, async (req, r
     }
     if (client.blocked) {
       return res.status(403).json({ error: 'This account has been blocked. Contact support.' });
+    }
+    if (client.withdrawalRequestedAt) {
+      return res.status(403).json({ error: require('../utils/withdrawal').closedMessage(client), code: 'ACCOUNT_CLOSED' });
     }
     // A too-soon resend (button double-tap, multiple tabs, a direct API
     // hit before the cooldown elapses) silently no-ops instead of erroring
@@ -400,6 +406,9 @@ router.post('/login-otp/verify', rl.verifyIp, rl.verifyAccount, async (req, res)
 
     if (client.blocked) {
       return res.status(403).json({ error: 'This account has been blocked. Contact support.' });
+    }
+    if (client.withdrawalRequestedAt) {
+      return res.status(403).json({ error: require('../utils/withdrawal').closedMessage(client), code: 'ACCOUNT_CLOSED' });
     }
 
     client.loginOtpHash = null;
@@ -598,6 +607,7 @@ router.post('/refresh', refreshLimiter, async (req, res) => {
     const client = await Client.findOne({ clientId: payload.clientId });
     if (!client) return res.status(401).json({ error: 'Account not found', code: 'TOKEN_INVALID' });
     if (client.blocked) return res.status(403).json({ error: 'This account has been blocked. Contact support.' });
+    if (client.withdrawalRequestedAt) return res.status(403).json({ error: require('../utils/withdrawal').closedMessage(client), code: 'ACCOUNT_CLOSED' });
     // The session id travels with the refreshed token; an old token without one starts a session now.
     const session = payload.sid ? { sid: payload.sid, sst: payload.sst || payload.iat } : beginSession(req, client);
     res.json({ token: signToken(client, session), clientId: client.clientId });

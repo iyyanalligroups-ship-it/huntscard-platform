@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import SafeImage from './SafeImage.js';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { resolveAssetUrl } from '../api/client.js';
 import { colors } from '../theme/colors.js';
@@ -60,7 +61,7 @@ export default function ArLayoutCanvas({ cardUri, aspect, items, selectedKey, on
     <View style={[styles.canvas, { height: canvasH || 200 }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {width > 0 ? <>
         <View style={[styles.card, { left: cardLeft, top: cardTop, width: cardW, height: cardH }]}>
-          {cardUri ? <Image source={{ uri: resolveAssetUrl(cardUri) }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
+          {cardUri ? <SafeImage source={{ uri: resolveAssetUrl(cardUri) }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
         </View>
         {items.map((item) => <Handle key={item.key} item={item} selected={item.key === selectedKey} onSelect={onSelect} canvasW={width} canvasH={canvasH} onMove={onDragPosition} onGrant={() => onDragStateChange?.(true)} onRelease={() => onDragStateChange?.(false)} />)}
       </> : null}

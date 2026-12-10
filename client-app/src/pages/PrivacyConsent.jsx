@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, clearSession } from '../api.js';
+import ThemedSelect from '../components/ThemedSelect.jsx';
 
 // Dashboard > Privacy & consent (DPDP Rules 3 and 14): see your consent, read how your data is used, ask for a copy,
-// a correction or deletion, and withdraw consent. English first, then Hindi.
+// a correction or deletion, and withdraw consent. English only.
 const REQUESTS = [
-  { value: 'copy', label: 'Send me a copy of my data / मेरे डेटा की प्रति भेजें', wording: 'a copy of my personal data' },
-  { value: 'correct', label: 'Correct my data / मेरा डेटा सुधारें', wording: 'correction of my personal data' },
-  { value: 'erase', label: 'Delete my data / मेरा डेटा हटाएँ', wording: 'deletion of my personal data' },
+  { value: 'copy', label: 'Send me a copy of my data', wording: 'a copy of my personal data' },
+  { value: 'correct', label: 'Correct my data', wording: 'correction of my personal data' },
+  { value: 'erase', label: 'Delete my data', wording: 'deletion of my personal data' },
 ];
 
 export default function PrivacyConsent() {
@@ -19,11 +20,12 @@ export default function PrivacyConsent() {
   const [requestMessage, setRequestMessage] = useState('');
   const [requestError, setRequestError] = useState('');
   const [password, setPassword] = useState('');
+  const [graceDays, setGraceDays] = useState(7); // how long a withdrawn account can still be restored (0 = deleted at once)
   const [withdrawBusy, setWithdrawBusy] = useState(false);
   const [withdrawError, setWithdrawError] = useState('');
 
   useEffect(() => {
-    api.getProfile().then((p) => setAccepted(p.consentAcceptedAt || null)).catch(() => setAccepted(null));
+    api.getProfile().then((p) => { setAccepted(p.consentAcceptedAt || null); if (typeof p.withdrawalGraceDays === 'number') setGraceDays(p.withdrawalGraceDays); }).catch(() => setAccepted(null));
   }, []);
 
   async function sendRequest(e) {
@@ -32,7 +34,7 @@ export default function PrivacyConsent() {
     setRequestMessage('');
     const chosen = REQUESTS.find((r) => r.value === kind);
     if (kind === 'correct' && details.trim().length < 10) {
-      setRequestError('Write what is wrong and what it should be. / बताएँ कि क्या गलत है और क्या होना चाहिए।');
+      setRequestError('Write what is wrong and what it should be.');
       return;
     }
     setRequestBusy(true);
@@ -42,7 +44,7 @@ export default function PrivacyConsent() {
         subject: `Data request: ${chosen.wording}`.slice(0, 120),
         description: `DATA REQUEST (DPDP): I ask for ${chosen.wording}.${details.trim() ? `\n\n${details.trim()}` : ''}`.slice(0, 2000),
       });
-      setRequestMessage('Request sent. We answer within 90 days. / अनुरोध भेज दिया गया है। हम 90 दिनों के भीतर उत्तर देंगे।');
+      setRequestMessage('Request sent. We answer within 90 days.');
       setDetails('');
     } catch (err) {
       setRequestError(err.message);
@@ -55,16 +57,23 @@ export default function PrivacyConsent() {
     e.preventDefault();
     setWithdrawError('');
     if (!password) {
-      setWithdrawError('Enter your current password to confirm. / पुष्टि के लिए अपना वर्तमान पासवर्ड डालें।');
+      setWithdrawError('Enter your current password to confirm.');
       return;
     }
     const sure = window.confirm(
-      'Withdraw your consent? We will stop using your data, delete your profile, cards, contacts and files, and close your account. Paid orders are kept as accounting records. This cannot be undone.\n\nसहमति वापस लें? हम आपके डेटा का उपयोग बंद कर देंगे, आपकी प्रोफ़ाइल, कार्ड, संपर्क और फ़ाइलें हटा देंगे और खाता बंद कर देंगे। भुगतान किए गए ऑर्डर लेखा रिकॉर्ड के रूप में रखे जाते हैं। इसे वापस नहीं किया जा सकता।'
+      graceDays > 0
+        ? `Withdraw your consent? Your account is closed right away. Your profile, cards, contacts and files are deleted for good after ${graceDays} days. If you change your mind before then, contact support and we can bring it back. After that it cannot be undone. Paid orders are kept as accounting records.`
+        : 'Withdraw your consent? We will stop using your data, delete your profile, cards, contacts and files, and close your account. Paid orders are kept as accounting records. This cannot be undone.'
     );
     if (!sure) return;
     setWithdrawBusy(true);
     try {
-      await api.withdrawConsent(password);
+      const r = await api.withdrawConsent(password);
+      if (r && r.pending && r.purgeAt) {
+        // tell them now: they are about to be signed out
+        const until = new Date(r.purgeAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+        window.alert(`Your account is closed.\n\nYou have ${graceDays} days to get it back. Contact support before ${until} and we can restore it. After that date your data is deleted for good and cannot be recovered.`);
+      }
       clearSession();
       navigate('/', { replace: true });
     } catch (err) {
@@ -77,69 +86,63 @@ export default function PrivacyConsent() {
   return (
     <div>
       <h1>Privacy &amp; consent</h1>
-      <p className="subtitle">How your data is used, and your choices. / आपका डेटा कैसे उपयोग होता है, और आपके विकल्प।</p>
+      <p className="subtitle">How your data is used, and your choices.</p>
 
       <div className="card" style={{ marginTop: 16 }}>
-        <h2 style={{ fontSize: 16, margin: '0 0 6px' }}>Your consent / आपकी सहमति</h2>
+        <h2 style={{ fontSize: 16, margin: '0 0 6px' }}>Your consent</h2>
         <p className="hint" style={{ margin: 0 }}>
           {accepted === undefined
             ? 'Checking…'
             : accepted
-              ? `Privacy Policy accepted on ${new Date(accepted).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}. / गोपनीयता नीति स्वीकार की गई।`
-              : 'No acceptance recorded yet. You will see a banner on the dashboard to accept. / अभी तक कोई स्वीकृति दर्ज नहीं है।'}
+              ? `Privacy Policy accepted on ${new Date(accepted).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}.`
+              : 'No acceptance recorded yet. You will see a banner on the dashboard to accept.'}
         </p>
         <p style={{ margin: '10px 0 0' }}>
-          <Link to="/privacy-policy" target="_blank">Read the Privacy Policy / गोपनीयता नीति पढ़ें</Link>
+          <Link to="/privacy-policy" target="_blank">Read the Privacy Policy</Link>
         </p>
       </div>
 
       <div className="card" style={{ marginTop: 20 }}>
-        <h2 style={{ fontSize: 16, margin: '0 0 6px' }}>How we use your data / हम आपका डेटा कैसे उपयोग करते हैं</h2>
+        <h2 style={{ fontSize: 16, margin: '0 0 6px' }}>How we use your data</h2>
         <ul className="hint" style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 6 }}>
-          <li>Name, phone number and email: to create and run your account and card, verify you and contact you about it. / नाम, फ़ोन नंबर और ईमेल: आपका खाता और कार्ड चलाने, आपको जाँचने और आपसे संपर्क करने के लिए।</li>
-          <li>Details you put on your card (company, photo, links): shown to people who tap or scan your card. / आपके कार्ड पर डाली गई जानकारी: कार्ड टैप या स्कैन करने वालों को दिखती है।</li>
-          <li>Your contacts and their photos: kept private to your account. / आपके संपर्क और उनकी फ़ोटो: केवल आपके खाते में निजी रहती हैं।</li>
-          <li>Delivery address and orders: to deliver your order and keep accounting records. / डिलीवरी पता और ऑर्डर: ऑर्डर पहुँचाने और लेखा रिकॉर्ड रखने के लिए।</li>
+          <li>Name, phone number and email: to create and run your account and card, verify you and contact you about it.</li>
+          <li>Details you put on your card (company, photo, links): shown to people who tap or scan your card.</li>
+          <li>Your contacts and their photos: kept private to your account.</li>
+          <li>Delivery address and orders: to deliver your order and keep accounting records.</li>
         </ul>
       </div>
 
       <form className="card" style={{ marginTop: 20 }} onSubmit={sendRequest}>
-        <h2 style={{ fontSize: 16, margin: '0 0 6px' }}>Request my data / मेरा डेटा माँगें</h2>
+        <h2 style={{ fontSize: 16, margin: '0 0 6px' }}>Request my data</h2>
         <p className="hint" style={{ margin: '0 0 12px' }}>
           Ask for a copy, a correction or deletion. We answer within 90 days and send your data only to the phone number or email on your account.
-          <br />
-          प्रति, सुधार या हटाने का अनुरोध करें। हम 90 दिनों के भीतर उत्तर देते हैं और आपका डेटा केवल आपके खाते के फ़ोन नंबर या ईमेल पर भेजते हैं।
         </p>
         {requestError && <div className="error-banner">{requestError}</div>}
         {requestMessage && <div className="hint" style={{ marginBottom: 12, color: 'var(--accent)' }}>{requestMessage}</div>}
         <div className="field">
-          <label htmlFor="requestKind">What do you need? / आपको क्या चाहिए?</label>
-          <select id="requestKind" value={kind} onChange={(e) => setKind(e.target.value)}>
-            {REQUESTS.map((r) => (
-              <option key={r.value} value={r.value}>{r.label}</option>
-            ))}
-          </select>
+          <label htmlFor="requestKind">What do you need?</label>
+          <ThemedSelect id="requestKind" value={kind} onChange={setKind} ariaLabel="What do you need?" options={REQUESTS.map((r) => ({ value: r.value, label: r.label }))} />
         </div>
         <div className="field">
           <label htmlFor="requestDetails">{kind === 'correct' ? 'What should be corrected? *' : 'Anything we should know? (optional)'}</label>
           <textarea id="requestDetails" rows={3} maxLength={1800} value={details} onChange={(e) => setDetails(e.target.value)} />
         </div>
-        <button type="submit" style={{ width: 'auto' }} disabled={requestBusy}>{requestBusy ? 'Sending…' : 'Send request / अनुरोध भेजें'}</button>
+        <button type="submit" style={{ width: 'auto' }} disabled={requestBusy}>{requestBusy ? 'Sending…' : 'Send request'}</button>
       </form>
 
       <form className="card" style={{ marginTop: 20 }} onSubmit={withdraw}>
-        <h2 style={{ fontSize: 16, margin: '0 0 6px' }}>Withdraw consent / सहमति वापस लें</h2>
+        <h2 style={{ fontSize: 16, margin: '0 0 6px' }}>Withdraw consent</h2>
         <p className="hint" style={{ margin: '0 0 12px' }}>
-          If you withdraw your consent we stop using your personal data and close your account. Your profile, cards, contacts and uploaded files are deleted. Paid orders stay as accounting records. This cannot be undone.
-          <br />
-          सहमति वापस लेने पर हम आपके व्यक्तिगत डेटा का उपयोग बंद कर देते हैं और आपका खाता बंद हो जाता है। आपकी प्रोफ़ाइल, कार्ड, संपर्क और अपलोड की गई फ़ाइलें हटा दी जाती हैं। भुगतान किए गए ऑर्डर लेखा रिकॉर्ड के रूप में रखे जाते हैं। इसे वापस नहीं किया जा सकता।
+          {graceDays > 0
+            ? `If you withdraw your consent we stop using your personal data and close your account right away. Your profile, cards, contacts and uploaded files are deleted for good after ${graceDays} days. If you change your mind before then, contact support and we can bring your account back. After that it cannot be undone. Paid orders stay as accounting records.`
+            : 'If you withdraw your consent we stop using your personal data and close your account. Your profile, cards, contacts and uploaded files are deleted. Paid orders stay as accounting records. This cannot be undone.'}
         </p>
         {withdrawError && <div className="error-banner">{withdrawError}</div>}
         <div className="field">
-          <label htmlFor="withdrawPassword">Current password / वर्तमान पासवर्ड</label>
+          <label htmlFor="withdrawPassword">Current password</label>
           <input id="withdrawPassword" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>
-        <button type="submit" style={{ width: 'auto' }} disabled={withdrawBusy}>{withdrawBusy ? 'Working…' : 'Withdraw consent and close account / सहमति वापस लें और खाता बंद करें'}</button>
+        <button type="submit" style={{ width: 'auto' }} disabled={withdrawBusy}>{withdrawBusy ? 'Working…' : 'Withdraw consent and close account'}</button>
       </form>
     </div>
   );

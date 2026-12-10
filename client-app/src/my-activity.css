@@ -33,3 +33,4 @@
 .myact button.myact-toggle small { color: var(--text-dim) !important; }
 .myact button.myact-toggle .myact-chev { color: var(--text-dim) !important; }
 .myact button.myact-toggle .myact-live { color: #1e9e57 !important; background: rgba(40, 199, 111, 0.16) !important; }
+.myact-steps-pager { margin-top: 10px; padding: 0 4px; }

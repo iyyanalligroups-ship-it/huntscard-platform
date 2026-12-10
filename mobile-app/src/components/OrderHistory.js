@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import SafeImage from './SafeImage.js';
 import { api, resolveAssetUrl } from '../api/client.js';
 import { downloadAndShare } from '../lib/files.js';
 import { rupees } from '../lib/format.js';
@@ -67,8 +68,8 @@ export function CardHistory({ requests, plans }) {
         {r.paymentStatus === 'paid' ? <Button compact kind="secondary" icon="download" title={busyId === r._id ? 'Preparing…' : 'Invoice'} disabled={busyId === r._id} onPress={() => invoice(r)} style={{ alignSelf: 'flex-start' }} /> : null}
         {open ? <View style={{ gap: 12 }}>
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            {front ? <Image source={{ uri: resolveAssetUrl(front) }} style={[styles.face, primary?.shape === 'vertical' && styles.faceVertical]} resizeMode="cover" /> : null}
-            {back ? <Image source={{ uri: resolveAssetUrl(back) }} style={[styles.face, primary?.shape === 'vertical' && styles.faceVertical]} resizeMode="cover" /> : null}
+            {front ? <SafeImage source={{ uri: resolveAssetUrl(front) }} style={[styles.face, primary?.shape === 'vertical' && styles.faceVertical]} resizeMode="cover" /> : null}
+            {back ? <SafeImage source={{ uri: resolveAssetUrl(back) }} style={[styles.face, primary?.shape === 'vertical' && styles.faceVertical]} resizeMode="cover" /> : null}
           </View>
           {plan?.description ? <Text style={styles.dim}>{plan.description}</Text> : null}
           <Section icon="bag" title="Order items">

@@ -4,10 +4,12 @@ import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api/client.js';
 import { Button, Card, Empty, Field, Loading, Message, Pill, Screen, SelectField, Title } from '../components/ui.js';
 import { formatDateTime } from '../lib/format.js';
+import { Glyph } from '../components/Glyph.js';
 import { colors } from '../theme/colors.js';
 
 // "Raise a ticket", email style (same as the website): a list of tickets, a compose form that reads like a new
 // mail to Support, and a thread of mails with a reply box. Replies from Support also arrive by email.
+const PAGE_SIZE = 10; // tickets per page in the list
 const CATEGORIES = [
   { value: 'order', label: 'An order (placing, shipping, delivery)' },
   { value: 'card', label: 'My card (not working, damaged, lost)' },
@@ -26,6 +28,7 @@ const when = (v) => (v ? formatDateTime(v, { day: 'numeric', month: 'short', hou
 
 export default function SupportTicketsScreen() {
   const [tickets, setTickets] = useState(null);
+  const [page, setPage] = useState(1);
   const [open, setOpen] = useState(null); // full ticket being read
   const [composing, setComposing] = useState(false);
   const [error, setError] = useState('');
@@ -44,6 +47,7 @@ export default function SupportTicketsScreen() {
   const [saving, setSaving] = useState(false);
   const [reply, setReply] = useState('');
   const [replying, setReplying] = useState(false);
+  const [openMails, setOpenMails] = useState({}); // message id -> true/false; untouched = only the newest message is open
   const openRef = useRef(null);
   openRef.current = open;
 
@@ -128,13 +132,27 @@ export default function SupportTicketsScreen() {
       </Card>
       {t.messages.map((m, i) => {
         const fromSupport = m.from === 'admin';
-        return <Card key={m._id || i} style={[styles.mail, fromSupport && styles.mailSupport]}>
-          <Text style={styles.mailHead}><Text style={styles.mailKey}>From </Text>{fromSupport ? 'Support team' : 'You'}</Text>
-          <Text style={styles.mailHead}><Text style={styles.mailKey}>To </Text>{fromSupport ? 'You' : 'Support team'}</Text>
-          <Text style={styles.mailHead}><Text style={styles.mailKey}>Date </Text>{when(m.at)}</Text>
-          <Text style={styles.mailHead}><Text style={styles.mailKey}>Subject </Text>{i === 0 ? t.subject : `Re: ${t.subject}`}</Text>
-          <View style={styles.rule} />
-          <Text style={styles.mailBody}>{m.text}</Text>
+        const id = m._id || String(i);
+        const isOpen = openMails[id] ?? i === t.messages.length - 1;
+        const who = fromSupport ? 'Support team' : 'You';
+        const subjectLine = i === 0 ? t.subject : `Re: ${t.subject}`;
+        return <Card key={id} style={[styles.mail, fromSupport && styles.mailSupport]}>
+          <Pressable onPress={() => setOpenMails((o) => ({ ...o, [id]: !isOpen }))} accessibilityRole="button" accessibilityState={{ expanded: isOpen }} style={styles.mailToggle}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <View style={styles.between}><Text style={styles.mailWho}>{who}</Text><Text style={styles.meta}>{when(m.at)}</Text></View>
+              <Text style={isOpen ? styles.mailSubject : styles.meta} numberOfLines={1}>{isOpen ? subjectLine : m.text}</Text>
+            </View>
+            <Glyph name={isOpen ? 'chevronUp' : 'chevronDown'} size={16} color={colors.text} />
+          </Pressable>
+          {isOpen ? <>
+            <View style={styles.rule} />
+            <Text style={styles.mailHead}><Text style={styles.mailKey}>From </Text>{who}</Text>
+            <Text style={styles.mailHead}><Text style={styles.mailKey}>To </Text>{fromSupport ? 'You' : 'Support team'}</Text>
+            <Text style={styles.mailHead}><Text style={styles.mailKey}>Date </Text>{when(m.at)}</Text>
+            <Text style={styles.mailHead}><Text style={styles.mailKey}>Subject </Text>{subjectLine}</Text>
+            <View style={styles.rule} />
+            <Text style={styles.mailBody}>{m.text}</Text>
+          </> : null}
         </Card>;
       })}
       {t.status === 'resolved' ? <Text style={styles.meta}>This ticket is resolved. Send a message below if you need to reopen it.</Text> : null}
@@ -165,7 +183,7 @@ export default function SupportTicketsScreen() {
       </View>
     </Card> : null}
 
-    {tickets === null ? <Loading /> : !tickets.length ? <Empty>No tickets yet. If something is wrong, raise a ticket and we will reply here.</Empty> : tickets.map((t) => {
+    {tickets === null ? <Loading /> : !tickets.length ? <Empty>No tickets yet. If something is wrong, raise a ticket and we will reply here.</Empty> : tickets.slice((Math.min(page, Math.ceil(tickets.length / PAGE_SIZE)) - 1) * PAGE_SIZE, Math.min(page, Math.ceil(tickets.length / PAGE_SIZE)) * PAGE_SIZE).map((t) => {
       const [label, tone] = STATUS[t.status] || STATUS.open;
       return <Pressable key={t._id} onPress={() => openTicket(t._id)}>
         <Card style={styles.row2}>
@@ -177,10 +195,20 @@ export default function SupportTicketsScreen() {
         </Card>
       </Pressable>;
     })}
+    {tickets && tickets.length > PAGE_SIZE ? (() => {
+      const pages = Math.ceil(tickets.length / PAGE_SIZE);
+      const cur = Math.min(page, pages);
+      return <View style={styles.pager}>
+        <Button compact kind="secondary" icon="chevronLeft" title="Previous" disabled={cur <= 1} onPress={() => setPage(cur - 1)} />
+        <Text style={styles.meta}>Page {cur} of {pages}</Text>
+        <Button compact kind="secondary" title="Next" disabled={cur >= pages} onPress={() => setPage(cur + 1)} />
+      </View>;
+    })() : null}
   </Screen>;
 }
 
 const styles = StyleSheet.create({
+  pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   row: { flexDirection: 'row', gap: 10 },
   row2: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -189,6 +217,9 @@ const styles = StyleSheet.create({
   meta: { color: colors.textDim, fontSize: 12, lineHeight: 17 },
   composeTitle: { color: colors.text, fontWeight: '800', fontSize: 15 },
   mail: { gap: 2 },
+  mailToggle: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  mailWho: { color: colors.text, fontWeight: '800', fontSize: 13.5 },
+  mailSubject: { color: colors.text, fontWeight: '700', fontSize: 12.5 },
   mailSupport: { borderColor: colors.holoCyan },
   mailHead: { color: colors.text, fontSize: 12.5, lineHeight: 18 },
   mailKey: { color: colors.textDim, fontWeight: '700' },

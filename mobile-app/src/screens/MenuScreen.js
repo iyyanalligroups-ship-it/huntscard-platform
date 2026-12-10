@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import SafeImage from '../components/SafeImage.js';
 import { useFocusEffect } from '@react-navigation/native';
 import { api, resolveAssetUrl } from '../api/client.js';
 import { useAuth } from '../auth/AuthContext.js';
@@ -66,7 +67,7 @@ export default function MenuScreen({ navigation }) {
     {member ? (
       <Pressable style={styles.profile} onPress={() => navigation.navigate('Profile')}>
         <View style={styles.avatar}>
-          {me?.photoUrl ? <Image source={{ uri: resolveAssetUrl(me.photoUrl) }} style={styles.avatarImg} /> : <Text style={styles.avatarText}>{initialsOf(me?.fullName) || '?'}</Text>}
+          {me?.photoUrl ? <SafeImage source={{ uri: resolveAssetUrl(me.photoUrl) }} style={styles.avatarImg} /> : <Text style={styles.avatarText}>{initialsOf(me?.fullName) || '?'}</Text>}
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.name} numberOfLines={1}>{me?.fullName || 'Your account'}</Text>

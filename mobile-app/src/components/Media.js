@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import SafeImage from './SafeImage.js';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { WebView } from 'react-native-webview';
 import { WEB_URL, resolveAssetUrl } from '../api/client.js';
@@ -59,7 +60,7 @@ export function TapToPlayMedia({ imageUrl, videoUrl, style }) {
         id ? <WebView style={StyleSheet.absoluteFill} source={youtubeSource(id, { autoplay: true, loop: true, controls: false })} originWhitelist={['*']} allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} javaScriptEnabled />
           : <NativeVideo uri={videoUrl} style={StyleSheet.absoluteFill} loop muted autoplay nativeControls={false} />
       ) : imageUrl ? (
-        <Image source={{ uri: resolveAssetUrl(imageUrl) }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        <SafeImage source={{ uri: resolveAssetUrl(imageUrl) }} style={StyleSheet.absoluteFill} resizeMode="cover" />
       ) : (
         <View style={styles.none}><Text style={styles.noneText}>No photo yet</Text></View>
       )}

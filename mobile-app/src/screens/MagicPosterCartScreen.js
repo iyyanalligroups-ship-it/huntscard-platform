@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import SafeImage from '../components/SafeImage.js';
 import { api, resolveAssetUrl } from '../api/client.js';
 import { useAuth } from '../auth/AuthContext.js';
 import { useCart } from '../cart/CartContext.js';
@@ -77,7 +78,7 @@ export default function MagicPosterCartScreen({ navigation }) {
     {!cart.items.length ? <Empty action={<Button title="Browse Magic Posters" kind="secondary" onPress={() => navigation.navigate('Magic Poster')} style={{ marginTop: 12 }} />}>Your cart is empty.</Empty> : <>
       <Card style={{ gap: 14 }}>
         {cart.items.map((item) => <View key={item.magicArtId} style={styles.item}>
-          {item.imageUrl ? <Image source={{ uri: resolveAssetUrl(item.imageUrl) }} style={styles.img} /> : null}
+          {item.imageUrl ? <SafeImage source={{ uri: resolveAssetUrl(item.imageUrl) }} style={styles.img} /> : null}
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={styles.itemName} numberOfLines={2}>{item.name}</Text>
             <Text style={styles.dim}>₹{item.unitPrice} each · ₹{item.unitPrice * item.quantity}</Text>

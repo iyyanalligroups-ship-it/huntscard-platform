@@ -153,6 +153,12 @@ const ClientSchema = new mongoose.Schema(
     consentSource: { type: String, enum: ['signup', 'banner', 'admin', null], default: null },
     consentRecordedBy: { type: String, trim: true, default: null }, // the admin, when staff recorded it on the person's behalf
 
+    // ---- DPDP withdrawal with a short cooling-off period (utils/withdrawal.js) ----
+    // The person withdrew consent: the account is closed at once (no login, no tap page) and everything is deleted
+    // for good at withdrawalPurgeAt, unless an admin restores it before then. null = not withdrawn.
+    withdrawalRequestedAt: { type: Date, default: null },
+    withdrawalPurgeAt: { type: Date, default: null },
+
     // True until the client changes their admin-issued temporary
     // password for the first time. The frontend checks this right after
     // login and redirects to a forced change-password screen if true.

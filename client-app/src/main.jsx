@@ -15,9 +15,11 @@ import './site-theme.css';
 import './shop-gallery.css';
 import { initAnalytics } from './analytics.js';
 import { installUploadNotice } from './utils/uploadNotice.js';
+import { installImageFallback } from './utils/imageFallback.js';
 
 initAnalytics();
 installUploadNotice(); // a short privacy notice before the first upload of each kind (DPDP)
+installImageFallback(); // a missing or broken picture shows a placeholder, never a broken icon or an empty gap
 
 const savedAccent = window.localStorage.getItem('huntstag-dashboard-accent');
 if (['teal', 'violet', 'amber'].includes(savedAccent)) {

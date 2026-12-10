@@ -6,7 +6,7 @@ const mongoose = require('mongoose');
 const AdminAuditLogSchema = new mongoose.Schema(
   {
     at: { type: Date, default: Date.now, index: true },
-    kind: { type: String, enum: ['activity', 'backup', 'alert'], required: true, index: true },
+    kind: { type: String, enum: ['activity', 'backup', 'alert', 'dpdp'], required: true, index: true },
     adminEmail: { type: String, default: '' }, // '' for the system (scheduler)
     action: { type: String, required: true },
     summary: { type: String, default: '' },

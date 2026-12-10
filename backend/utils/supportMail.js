@@ -130,4 +130,48 @@ function sendCustomerReply({ ticket, client, text }) {
   }).catch(() => {});
 }
 
-module.exports = { sendTicketRaised, sendTicketReply, sendTicketResolved, sendCustomerReply };
+const dateText = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
+
+// A person withdrew their consent: tell the support inbox. Only the customer id and the time are mentioned (no name,
+// phone or email) -- while the cooling-off period runs the admin finds the person in DPDP Register > Withdrawals.
+function sendWithdrawalAlert({ withdrawal, purgeAt }) {
+  const inbox = supportInbox();
+  if (!inbox) return;
+  const when = new Date(withdrawal.withdrawnAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+  const rows = [
+    ['To', 'Support team'],
+    ['Customer ID', withdrawal.clientId],
+    ['When (IST)', when],
+    ['Subject', 'Consent withdrawn'],
+  ];
+  const body = purgeAt
+    ? `This customer withdrew their consent. The account is closed now (no login, the card page is off). Their data will be deleted for good on ${dateText(purgeAt)}. If they ask to get the account back before then, open DPDP Register > Withdrawals and press Restore.`
+    : 'This customer withdrew their consent. Their profile, cards, contacts and uploaded files were deleted and the account was closed. Paid orders are kept as accounting records.';
+  const url = adminPanelUrl('/dashboard/dpdp-register');
+  const footer = 'DPDP Act: every withdrawal is recorded under DPDP Register > Withdrawals in the admin panel.';
+  sendEmail(inbox, `Consent withdrawn: ${withdrawal.clientId}`, {
+    text: plain(rows, body, footer) + (url ? `\n${url}` : ''),
+    html: mailHtml({ heading: 'Consent withdrawn', rows, body, footer, button: url ? { url, label: 'Open DPDP Register' } : null }),
+  }).catch(() => {});
+}
+
+// To the person: their account is closed and will be deleted on a date; how to bring it back.
+function sendWithdrawalConfirmation({ client, purgeAt }) {
+  if (!client.loginEmail) return;
+  const rows = [['From', 'HuntsTAG Support'], ['To', client.loginEmail], ['Subject', 'Your account is closed']];
+  const body = `Hi ${client.fullName || ''},\n\nYou withdrew your consent, so we closed your HuntsTAG account. Your card page and login are switched off.\n\nYour data will be deleted for good on ${dateText(purgeAt)}. If this was a mistake, reply to this email or contact support before that date and we can bring your account back. After that date it cannot be restored.\n\nPaid orders and their invoices are kept as accounting records, as the law requires.`;
+  const footer = 'You are receiving this because consent was withdrawn on your account.';
+  sendEmail(client.loginEmail, 'Your HuntsTAG account is closed', { text: plain(rows, body, footer), html: mailHtml({ heading: 'Account closed', rows, body, footer }), replyTo: supportInbox() || undefined }).catch(() => {});
+}
+
+// To the person: an admin restored the account.
+function sendWithdrawalRestored({ client }) {
+  if (!client.loginEmail) return;
+  const rows = [['From', 'HuntsTAG Support'], ['To', client.loginEmail], ['Subject', 'Your account is back']];
+  const url = clientAppUrl('/login');
+  const body = `Hi ${client.fullName || ''},\n\nAs you asked, we have restored your HuntsTAG account. You can sign in again with your usual details and your card page works as before.`;
+  const footer = 'If you did not ask for this, please contact support.';
+  sendEmail(client.loginEmail, 'Your HuntsTAG account is back', { text: plain(rows, body, footer) + (url ? `\n${url}` : ''), html: mailHtml({ heading: 'Account restored', rows, body, footer, button: url ? { url, label: 'Sign in' } : null }) }).catch(() => {});
+}
+
+module.exports = { sendWithdrawalAlert, sendWithdrawalConfirmation, sendWithdrawalRestored, sendTicketRaised, sendTicketReply, sendTicketResolved, sendCustomerReply };

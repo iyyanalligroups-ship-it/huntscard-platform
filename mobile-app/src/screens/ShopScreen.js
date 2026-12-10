@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import SafeImage from '../components/SafeImage.js';
 import { useFocusEffect } from '@react-navigation/native';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import { api, resolveAssetUrl } from '../api/client.js';
 import { useAuth } from '../auth/AuthContext.js';
@@ -9,7 +11,7 @@ import { Glyph } from '../components/Glyph.js';
 import { CardHistory, PosterOrders } from '../components/OrderHistory.js';
 import { MagicArtGallery } from './MagicArtScreen.js';
 import { usePayment } from '../payments/PaymentProvider.js';
-import { Button, Card, Field, Loading, Message, Pill, Row, Screen, SectionTitle, Stepper, Tabs, Title } from '../components/ui.js';
+import { Button, Card, Field, Loading, Message, Row, Screen, SectionTitle, Stepper, Tabs, Title } from '../components/ui.js';
 import { rupees } from '../lib/format.js';
 import { colors } from '../theme/colors.js';
 import { confirmUploadNotice } from '../lib/uploadNotice.js';
@@ -33,7 +35,7 @@ function PlanMedia({ plan, variants, focus, onFocus }) {
       <View style={{ flexDirection: 'row', gap: 10 }}>
         {[['Front', variant?.frontImageUrl], ['Back', variant?.backImageUrl]].map(([tag, url]) => (
           <View key={tag} style={[styles.face, variant?.shape === 'vertical' && styles.faceVertical]}>
-            {url ? <Image source={{ uri: resolveAssetUrl(url) }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Text style={styles.faceEmpty}>No {tag.toLowerCase()} photo yet</Text>}
+            {url ? <SafeImage source={{ uri: resolveAssetUrl(url) }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Text style={styles.faceEmpty}>No {tag.toLowerCase()} photo yet</Text>}
             <Text style={styles.faceTag}>{tag}</Text>
           </View>
         ))}
@@ -41,14 +43,14 @@ function PlanMedia({ plan, variants, focus, onFocus }) {
       <Text style={styles.caption}>{variant?.name}{variant?.shape ? ` · ${variant.shape === 'vertical' ? 'Vertical' : 'Horizontal'}` : ''}</Text>
       {variants.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
         {variants.map((v, i) => <Pressable key={v._id} onPress={() => onFocus(i)} style={[styles.thumb, i === focus && styles.thumbOn]}>
-          {v.frontImageUrl ? <Image source={{ uri: resolveAssetUrl(v.frontImageUrl) }} style={{ width: '100%', height: '100%' }} /> : <Text style={styles.caption}>{i + 1}</Text>}
+          {v.frontImageUrl ? <SafeImage source={{ uri: resolveAssetUrl(v.frontImageUrl) }} style={{ width: '100%', height: '100%' }} /> : <Text style={styles.caption}>{i + 1}</Text>}
         </Pressable>)}
       </ScrollView> : null}
     </View>;
   }
   if (plan.images?.length) {
     return <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-      {plan.images.map((image) => <Image key={image} source={{ uri: resolveAssetUrl(image) }} style={styles.gallery} resizeMode="contain" />)}
+      {plan.images.map((image) => <SafeImage key={image} source={{ uri: resolveAssetUrl(image) }} style={styles.gallery} resizeMode="contain" />)}
     </ScrollView>;
   }
   return null;
@@ -241,13 +243,13 @@ export default function ShopScreen({ navigation, route }) {
         {!couponMode && visiblePlans.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ flexGrow: 0 }}>
           {visiblePlans.map((p) => <Pressable key={p.key} onPress={() => selectPlan(p.key)} style={[styles.pill, selectedKey === p.key && styles.pillOn]}>
             <Text style={[styles.pillText, selectedKey === p.key && { color: '#ffffff' }]}>{p.name}</Text>
-            {loggedIn && ownedKeys.has(p.key) ? <Glyph name="badgeCheck" size={13} color={selectedKey === p.key ? '#ffffff' : colors.holoCyan} /> : null}
+            {loggedIn && ownedKeys.has(p.key) ? <CurrentBadge /> : null}
           </Pressable>)}
         </ScrollView> : null}
 
         {selectedPlan ? <Card style={{ gap: 14 }}>
           <View style={{ gap: 6 }}>
-            {loggedIn && ownedKeys.has(selectedPlan.key) ? <Pill>Current plan</Pill> : null}
+            {loggedIn && ownedKeys.has(selectedPlan.key) ? <View style={{ alignSelf: 'flex-start' }}><CurrentBadge label="Current plan" /></View> : null}
             <Text style={styles.planName}>{selectedPlan.name}</Text>
             {selectedPlan.chargeAmount ? <Text style={styles.price}>{rupees(selectedPlan.chargeAmount)} <Text style={styles.dim}>/ card</Text></Text> : null}
             <Text style={styles.dim}>{selectedPlan.description || 'A HuntsTAG smart card, tap-to-share ready.'}</Text>
@@ -270,11 +272,11 @@ export default function ShopScreen({ navigation, route }) {
               return <View key={v._id} style={[styles.variant, qty > 0 && styles.variantOn]}>
                 <View style={styles.stack}>
                   <View style={[styles.stackFace, styles.stackBack, !vertical && styles.stackFaceWide]}>
-                    {v.backImageUrl ? <Image source={{ uri: resolveAssetUrl(v.backImageUrl) }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Text style={styles.caption}>Back</Text>}
+                    {v.backImageUrl ? <SafeImage source={{ uri: resolveAssetUrl(v.backImageUrl) }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Text style={styles.caption}>Back</Text>}
                     <Text style={styles.faceTag}>Back</Text>
                   </View>
                   <View style={[styles.stackFace, styles.stackFront, !vertical && styles.stackFaceWide]}>
-                    {v.frontImageUrl ? <Image source={{ uri: resolveAssetUrl(v.frontImageUrl) }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Text style={styles.caption}>Front</Text>}
+                    {v.frontImageUrl ? <SafeImage source={{ uri: resolveAssetUrl(v.frontImageUrl) }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Text style={styles.caption}>Front</Text>}
                     <Text style={styles.faceTag}>Front</Text>
                   </View>
                 </View>
@@ -295,7 +297,7 @@ export default function ShopScreen({ navigation, route }) {
             <SectionTitle hint="We'll print this artwork on your card exactly as uploaded.">Your card artwork</SectionTitle>
             {[['front', 'Front design', designFront], ['back', 'Back design', designBack]].map(([side, label, url]) => <View key={side} style={{ gap: 8 }}>
               <Button compact kind="secondary" icon="upload" title={uploading === side ? 'Uploading…' : url ? `Replace ${label.toLowerCase()}` : `Choose ${label.toLowerCase()}`} disabled={uploading === side} onPress={() => pickDesign(side)} style={{ alignSelf: 'flex-start' }} />
-              {url ? <Image source={{ uri: resolveAssetUrl(url) }} style={{ width: 120, height: 80, borderRadius: 6 }} resizeMode="cover" /> : null}
+              {url ? <SafeImage source={{ uri: resolveAssetUrl(url) }} style={{ width: 120, height: 80, borderRadius: 6 }} resizeMode="cover" /> : null}
             </View>)}
           </View> : null}
 
@@ -336,6 +338,14 @@ export default function ShopScreen({ navigation, route }) {
   </Screen>;
 }
 
+// "Current" mark on the plan you already own: the same purple-to-pink gradient as the website
+function CurrentBadge({ label = 'Current' }) {
+  return <LinearGradient colors={['#6d4aff', '#b52fc9', '#ef4f91']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.currentBadge}>
+    <Glyph name="badgeCheck" size={11} color="#ffffff" />
+    <Text style={styles.currentBadgeText}>{label}</Text>
+  </LinearGradient>;
+}
+
 const styles = StyleSheet.create({
   stack: { height: 190, alignItems: 'center', justifyContent: 'center' },
   stackFace: { position: 'absolute', width: 118, height: 172, borderRadius: 12, overflow: 'hidden', backgroundColor: '#0b1630', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, elevation: 5 },
@@ -345,6 +355,8 @@ const styles = StyleSheet.create({
   tilePrice: { color: colors.holoCyan, fontWeight: '900', fontSize: 20, textAlign: 'center' },
   text: { color: colors.text, lineHeight: 21 }, code: { fontWeight: '800', color: colors.holoCyan }, dim: { color: colors.textDim, fontSize: 12, lineHeight: 18 },
   strong: { color: colors.text, fontWeight: '800', fontSize: 14 }, caption: { color: colors.textDim, fontSize: 10, textAlign: 'center' },
+  currentBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.34)', overflow: 'hidden' },
+  currentBadgeText: { color: '#ffffff', fontWeight: '800', fontSize: 10, letterSpacing: 0.4 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, height: 38, borderRadius: 19, backgroundColor: colors.panelRaised, borderWidth: 1, borderColor: colors.panelBorder },
   pillOn: { backgroundColor: colors.holoCyan, borderColor: colors.holoCyan }, pillText: { color: colors.text, fontWeight: '700', fontSize: 13 },
   planName: { color: colors.text, fontSize: 24, fontWeight: '900' }, price: { color: colors.holoCyan, fontSize: 24, fontWeight: '900' },

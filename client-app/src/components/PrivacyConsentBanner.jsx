@@ -5,7 +5,7 @@ import { api } from '../api.js';
 
 // Shown on the dashboard to people who signed up before the sign-up consent existed: they accept the Privacy Policy and
 // confirm they are 18 or older, once. "Later" hides it for this visit. Switched off for everyone by setting
-// SHOW_CONSENT_BANNER=false on the server. (English first, then Hindi.)
+// SHOW_CONSENT_BANNER=false on the server. (English only.)
 export default function PrivacyConsentBanner() {
   const [show, setShow] = useState(false);
   const [adult, setAdult] = useState(false);
@@ -51,21 +51,16 @@ export default function PrivacyConsentBanner() {
             We use your name, phone number and the details you add to run your account and your card, verify you and contact you about it. Read the{' '}
             <Link to="/privacy-policy" target="_blank">Privacy Policy</Link> and confirm below.
           </span>
-          <span style={{ fontSize: 14 }}>
-            कृपया हमारी गोपनीयता नीति (Privacy Policy) पढ़ें। हम आपका नाम, फ़ोन नंबर और आपके जोड़े गए विवरण का उपयोग आपका खाता और कार्ड चलाने, आपकी पहचान जाँचने और इसके बारे में आपसे संपर्क करने के लिए करते हैं। नीति पढ़ें और नीचे पुष्टि करें।
-          </span>
-          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14, cursor: 'pointer' }}>
-            <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} style={{ marginTop: 3, width: 18, height: 18 }} />
-            <span>
+          <label style={{ display: 'flex', gap: 10, alignItems: 'center', margin: 0, fontSize: 14, fontWeight: 500, lineHeight: 1.4, cursor: 'pointer' }}>
+            <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} style={{ margin: 0, padding: 0, width: 18, height: 18, flexShrink: 0 }} />
+            <span style={{ margin: 0 }}>
               I am 18 years or older and I accept the Privacy Policy.
-              <br />
-              मैं 18 वर्ष या उससे अधिक आयु का हूँ और मैं गोपनीयता नीति स्वीकार करता/करती हूँ।
             </span>
           </label>
           {error ? <div className="error-banner">{error}</div> : null}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" style={{ width: 'auto' }} onClick={accept} disabled={!adult || busy}>
-              {busy ? 'Saving…' : 'Accept / स्वीकार करें'}
+              {busy ? 'Saving…' : 'Accept'}
             </button>
             <button
               type="button"
@@ -76,7 +71,7 @@ export default function PrivacyConsentBanner() {
                 setShow(false);
               }}
             >
-              Later / बाद में
+              Later
             </button>
           </div>
         </div>

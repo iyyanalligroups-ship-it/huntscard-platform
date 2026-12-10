@@ -1027,3 +1027,60 @@ html body .password-input-wrap > .password-eye-btn svg { display: block !importa
 
 /* Inline validation text under the login-style password fields */
 .login-field-error { margin: 6px 0 0; font-size: 12.5px; font-weight: 600; color: #c62828; }
+
+/* Support tickets list: each ticket is a button, which the theme paints as a teal call-to-action (white text); show it as a plain card instead */
+html body .tickets-row.secondary,
+html body .dash-route-view .tickets-row.secondary { background: #ffffff !important; color: #1f2230 !important; -webkit-text-fill-color: #1f2230; border: 1px solid #e3e6ee !important; border-radius: 14px !important; box-shadow: 0 2px 8px rgba(20, 30, 60, 0.05) !important; text-transform: none; letter-spacing: normal; font-weight: 500; }
+html body .tickets-row.secondary:hover { border-color: #0f9d9a !important; box-shadow: 0 4px 14px rgba(15, 157, 154, 0.15) !important; filter: none; }
+html body .tickets-row.secondary .tickets-row-main strong { color: #1f2230 !important; -webkit-text-fill-color: #1f2230; font-size: 14.5px; font-weight: 700; }
+html body .tickets-row.secondary .tickets-row-main small { color: #5b6275 !important; -webkit-text-fill-color: #5b6275; font-size: 12px; font-weight: 500; letter-spacing: normal; }
+html body .tickets-row.secondary .tickets-number { color: #0f7f7c !important; -webkit-text-fill-color: #0f7f7c; }
+
+/* Ticket conversation as an accordion: one row per message (sender, preview, date), click to open the full mail */
+.tickets-mails { gap: 8px; }
+html body .tickets-mail-toggle.secondary { width: 100% !important; display: flex !important; align-items: center; gap: 12px; padding: 12px 14px !important; min-height: 0; background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; text-align: left; color: #1f2230 !important; -webkit-text-fill-color: #1f2230; text-transform: none; letter-spacing: normal; font-size: 13.5px; font-weight: 500; cursor: pointer; }
+html body .tickets-mail-toggle.secondary:hover { background: rgba(15, 157, 154, 0.06) !important; filter: none; }
+.tickets-mail-who { flex: 0 0 96px; font-weight: 700; }
+.tickets-mail-snippet { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #5b6275; }
+.tickets-mail.is-open .tickets-mail-snippet { color: #1f2230; font-weight: 600; }
+.tickets-mail-when { flex: 0 0 auto; font-size: 12px; color: #6b7280; }
+.tickets-mail-chevron { flex: 0 0 auto; color: #6b7280; transition: transform .15s ease; }
+.tickets-mail.is-open .tickets-mail-chevron { transform: rotate(180deg); }
+.tickets-mail.is-open .tickets-mail-head { border-top: 1px solid var(--panel-border, rgba(0,0,0,.08)); }
+@media (max-width: 560px) { .tickets-mail-who { flex-basis: 70px; } .tickets-mail-when { display: none; } }
+
+/* Ticket list pager (10 per page) */
+.tickets-pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 4px; }
+.tickets-pager span { font-size: 12.5px; color: #5b6275; }
+.tickets-pager button { width: auto !important; display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px !important; font-size: 13px !important; }
+
+/* Plan "Current" badge: the same purple-to-pink gradient as the sidebar "Magic Camera" pill */
+html body .sh-theme .plan-switch-pill .current-badge:not(#_a):not(#_b),
+html body .sh-theme .plan-switch-pill.active .current-badge:not(#_a):not(#_b),
+html body.public-site-active .sh-theme .plan-switch-pill .current-badge:not(#_a):not(#_b) {
+  background: linear-gradient(135deg, #6d4aff 0%, #b52fc9 58%, #ef4f91 100%) !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.34) !important;
+  border-radius: 999px !important;
+  box-shadow: 0 4px 10px rgba(126, 61, 196, 0.28) !important;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+html body .sh-theme .plan-switch-pill .current-badge svg,
+html body .sh-theme .plan-switch-pill.active .current-badge svg { color: #ffffff; stroke: currentColor; }
+
+/* Same gradient "Current" badge on the dashboard upgrade page (it is not inside .sh-theme, which the rule above needs) */
+html body .dash-route-upgrade .plan-switch-pill .current-badge:not(#_a):not(#_b),
+html body .dash-route-upgrade .plan-switch-pill.active .current-badge:not(#_a):not(#_b) {
+  background: linear-gradient(135deg, #6d4aff 0%, #b52fc9 58%, #ef4f91 100%) !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.34) !important;
+  border-radius: 999px !important;
+  box-shadow: 0 4px 10px rgba(126, 61, 196, 0.28) !important;
+  padding: 3px 9px !important;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+html body .dash-route-upgrade .plan-switch-pill .current-badge svg { color: #ffffff !important; stroke: currentColor; }

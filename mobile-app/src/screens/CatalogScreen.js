@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import SafeImage from '../components/SafeImage.js';
 import { api, resolveAssetUrl } from '../api/client.js';
 import { VideoClip, TapToPlayMedia } from '../components/Media.js';
 import { Glyph } from '../components/Glyph.js';
@@ -18,7 +19,7 @@ function EntryCard({ entry, onShop }) {
     {entry.frontImageUrl || entry.backImageUrl ? (
       <View style={vertical ? styles.mediaRow : { gap: 10 }}>
         {entry.frontImageUrl ? <TapToPlayMedia imageUrl={entry.frontImageUrl} videoUrl={entry.videoUrl} style={vertical ? { flex: 1, aspectRatio: 3 / 4.24 } : { aspectRatio: 8 / 5 }} /> : null}
-        {entry.backImageUrl ? <Image source={{ uri: resolveAssetUrl(entry.backImageUrl) }} style={[{ borderRadius: 12, backgroundColor: colors.panelRaised }, vertical ? { flex: 1, aspectRatio: 3 / 4.24 } : { width: '100%', aspectRatio: 8 / 5 }]} resizeMode="cover" /> : null}
+        {entry.backImageUrl ? <SafeImage source={{ uri: resolveAssetUrl(entry.backImageUrl) }} style={[{ borderRadius: 12, backgroundColor: colors.panelRaised }, vertical ? { flex: 1, aspectRatio: 3 / 4.24 } : { width: '100%', aspectRatio: 8 / 5 }]} resizeMode="cover" /> : null}
       </View>
     ) : <View style={styles.nophoto}><Glyph name="card" size={32} color={colors.text} /><Text style={styles.note}>No photo yet</Text></View>}
     {specs.length ? <View style={{ gap: 4 }}>

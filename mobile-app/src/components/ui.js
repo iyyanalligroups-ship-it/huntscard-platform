@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import SafeImage from './SafeImage.js';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Glyph } from './Glyph.js';
 import { recordTap } from '../lib/activityTracker.js';
@@ -147,7 +148,7 @@ export function Tabs({ tabs, value, onChange, style }) {
 export function Avatar({ uri, name, size = 44, style }) {
   const initial = (name || '?').trim().charAt(0).toUpperCase() || '?';
   return uri ? (
-    <Image source={{ uri }} style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.panelRaised }, style]} />
+    <SafeImage source={{ uri }} style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.panelRaised }, style]} />
   ) : (
     <View style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.panelRaised, alignItems: 'center', justifyContent: 'center' }, style]}>
       <Text style={{ color: colors.holoCyan, fontWeight: '900', fontSize: size * 0.4 }}>{initial}</Text>

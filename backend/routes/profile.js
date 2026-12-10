@@ -579,9 +579,10 @@ router.post('/accept-privacy', requireAuth, async (req, res) => {
   }
 });
 
-// POST /api/profile/withdraw-consent { password } -- the person withdraws consent (DPDP Rule 3): their data is deleted
-// and the account is closed. Paid orders stay as accounting records (GST invoices), as the law requires. The current
-// password is asked for so that a stolen login cannot wipe an account.
+// POST /api/profile/withdraw-consent { password } -- the person withdraws consent (DPDP Rule 3). The account is closed at
+// once and, after a short cooling-off period (WITHDRAWAL_GRACE_DAYS, default 7, 0 = delete now), the data is deleted
+// for good -- unless an admin restores it before then (DPDP Register > Withdrawals). Paid orders stay as accounting
+// records (GST invoices), as the law requires. The current password is asked for so that a stolen login cannot do this.
 router.post('/withdraw-consent', requireAuth, async (req, res) => {
   try {
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
@@ -590,10 +591,17 @@ router.post('/withdraw-consent', requireAuth, async (req, res) => {
     if (!password || !(await bcrypt.compare(password, client.passwordHash))) {
       return res.status(400).json({ error: 'Enter your current password to confirm.' });
     }
-    const { deleteClientData } = require('../utils/clientCascade');
-    const report = await deleteClientData(client, { keepPaidOrders: true });
-    await Client.deleteOne({ _id: client._id });
-    res.json({ ok: true, removed: report });
+    const { requestWithdrawal } = require('../utils/withdrawal');
+    const { pending, purgeAt, withdrawal } = await requestWithdrawal(client);
+    // Tell the support inbox and the person. Never blocks or fails the withdrawal.
+    try {
+      const mail = require('../utils/supportMail');
+      mail.sendWithdrawalAlert({ withdrawal, purgeAt });
+      if (pending) mail.sendWithdrawalConfirmation({ client, purgeAt });
+    } catch (mailErr) {
+      console.error('[withdraw-consent mail]', mailErr);
+    }
+    res.json({ ok: true, pending, purgeAt });
   } catch (err) {
     console.error('[withdraw-consent]', err);
     res.status(500).json({ error: 'Could not finish. Your data is safe: please try again or raise a support ticket.' });
@@ -609,6 +617,7 @@ router.get('/me', requireAuth, async (req, res) => {
   // lets the apps ask people who signed up before sign-up consent existed to accept the Privacy Policy;
   // set SHOW_CONSENT_BANNER=false on the server to switch that banner off
   out.consentBanner = process.env.SHOW_CONSENT_BANNER !== 'false';
+  out.withdrawalGraceDays = require('../utils/withdrawal').graceDays(); // how long a withdrawn account can still be restored (0 = deleted at once)
   res.json(out);
 });
 

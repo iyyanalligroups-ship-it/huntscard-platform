@@ -5,6 +5,7 @@ import { fmtDay, fmtTime, minutesText, plural } from '../lib/activityFormat.js';
 import '../my-activity.css';
 
 const REFRESH_MS = 15000;
+const STEPS_PER_PAGE = 20; // steps shown at a time inside an opened session
 // Today on this device, as YYYY-MM-DD (the latest day the date pickers allow).
 function todayValue() {
   const d = new Date();
@@ -24,6 +25,7 @@ export default function MyActivity() {
   const [openDay, setOpenDay] = useState('');
   const [openSid, setOpenSid] = useState('');
   const [sessions, setSessions] = useState({}); // day -> sessions (with steps)
+  const [stepPage, setStepPage] = useState({}); // session id -> page of its steps (default 1)
   const autoOpened = useRef(false);
   const view = useRef({}); // the latest values for the timer, so it never uses stale ones
   view.current = { from, to, page, openDay };
@@ -125,7 +127,7 @@ export default function MyActivity() {
                     </button>
                     {openSid === s.sid && (
                       <ol className="myact-steps">
-                        {s.events.map((e, i) => (
+                        {s.events.slice((Math.min(stepPage[s.sid] || 1, Math.ceil(s.events.length / STEPS_PER_PAGE) || 1) - 1) * STEPS_PER_PAGE, (Math.min(stepPage[s.sid] || 1, Math.ceil(s.events.length / STEPS_PER_PAGE) || 1)) * STEPS_PER_PAGE).map((e, i) => (
                           <li key={i}>
                             <time>{fmtTime(e.at)}</time>
                             <div>
@@ -147,6 +149,21 @@ export default function MyActivity() {
                         {s.trimmed && <li className="myact-note">Only the latest steps of a very long session are kept.</li>}
                       </ol>
                     )}
+                    {openSid === s.sid && s.events.length > STEPS_PER_PAGE && (() => {
+                      const stepPages = Math.ceil(s.events.length / STEPS_PER_PAGE);
+                      const cur = Math.min(stepPage[s.sid] || 1, stepPages);
+                      const go = (n) => setStepPage((m) => ({ ...m, [s.sid]: n }));
+                      return (
+                        <div className="myact-pager myact-steps-pager">
+                          <span>Steps {(cur - 1) * STEPS_PER_PAGE + 1}–{Math.min(cur * STEPS_PER_PAGE, s.events.length)} of {s.events.length}</span>
+                          <div>
+                            <button type="button" className="secondary" disabled={cur <= 1} onClick={() => go(cur - 1)}>Previous</button>
+                            <span>Page {cur} of {stepPages}</span>
+                            <button type="button" className="secondary" disabled={cur >= stepPages} onClick={() => go(cur + 1)}>Next</button>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 ))}
               </div>

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import SafeImage from '../components/SafeImage.js';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Clipboard from 'expo-clipboard';
 import { api, publicUrl, resolveAssetUrl, WEB_URL } from '../api/client.js';
@@ -83,7 +84,7 @@ export default function ProfileScreen({ navigation }) {
 
     <Card style={styles.preview}>
       <View style={styles.cover}>
-        {profile.bannerUrl && !bannerFailed ? <Image source={{ uri: resolveAssetUrl(profile.bannerUrl) }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setBannerFailed(true)} />
+        {profile.bannerUrl && !bannerFailed ? <SafeImage source={{ uri: resolveAssetUrl(profile.bannerUrl) }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setBannerFailed(true)} />
           : <Pressable style={styles.bannerEmpty} onPress={() => navigation.navigate('Profile Settings')}><Glyph name="image" size={24} color={colors.text} /><Text style={styles.link}>Upload a banner</Text></Pressable>}
         <View style={styles.avatarWrap}><Avatar uri={resolveAssetUrl(profile.photoUrl)} name={initialsOf(profile.fullName)} size={86} style={styles.avatar} /></View>
       </View>

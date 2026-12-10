@@ -126,6 +126,7 @@ export default function Settings() {
           <div className="password-input-wrap">
             <input
               id="currentPassword"
+              placeholder="Enter your current password"
               type={showCurrent ? 'text' : 'password'}
               autoComplete="current-password"
               value={currentPassword}
@@ -142,6 +143,7 @@ export default function Settings() {
           <div className="password-input-wrap">
             <input
               id="newPassword"
+              placeholder="Enter a new password"
               type={showNew ? 'text' : 'password'}
               autoComplete="new-password"
               minLength={MIN_PASSWORD_LENGTH}
@@ -160,6 +162,7 @@ export default function Settings() {
           <div className="password-input-wrap">
             <input
               id="confirmPassword"
+              placeholder="Re-enter the new password"
               type={showConfirm ? 'text' : 'password'}
               autoComplete="new-password"
               value={confirmPassword}

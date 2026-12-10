@@ -69,7 +69,7 @@ function generateTempPassword() {
 // their URL at all, so they can only ever hit 'owner' -- there's no way to
 // target just one of them individually.
 async function cardBlockReason(client, cardNumberParam) {
-  if (!client.cardActive) return 'owner';
+  if (!client.cardActive || client.withdrawalRequestedAt) return 'owner'; // a closed (consent withdrawn) account's card stops too
   const cardNumber = Number(cardNumberParam);
   if (!cardNumberParam || !Number.isFinite(cardNumber)) return null;
   const card = await Card.findOne({ clientId: client.clientId, cardNumber }).select('active');
@@ -355,7 +355,7 @@ router.get('/profile/:clientId', async (req, res) => {
     { $inc: { tapCount: 1 } }, // simple tap analytics, per the report's spec -- kept even while paused, harmless
     { new: true }
   ).select(
-    'fullName jobTitle designation headline bio highlights addressMode addressLine1 addressLine2 addressCountry addressState addressCity addressPincode googleMapsUrl photoUrl bannerUrl arVideoUrl arBannerUrl arBannerType arModelUrl arModelType phone whatsapp publicEmail publicEmailVerified instagramUrl twitterUrl portfolioUrl huntsworldUrl customAttributes cardType cardVariantId clientId cardActive customDesignFrontUrl customDesignBackUrl'
+    'fullName jobTitle designation headline bio highlights addressMode addressLine1 addressLine2 addressCountry addressState addressCity addressPincode googleMapsUrl photoUrl bannerUrl arVideoUrl arBannerUrl arBannerType arModelUrl arModelType phone whatsapp publicEmail publicEmailVerified instagramUrl twitterUrl portfolioUrl huntsworldUrl customAttributes cardType cardVariantId clientId cardActive withdrawalRequestedAt customDesignFrontUrl customDesignBackUrl'
   );
 
   if (!client) {
@@ -467,7 +467,7 @@ router.get('/vcard/:clientId', async (req, res) => {
 // No auth -- same trust level as every other public tap-page route here.
 router.post('/leads/:clientId', publicWriteLimiter, async (req, res) => {
   try {
-    const client = await Client.findOne({ clientId: req.params.clientId }).select('clientId cardActive');
+    const client = await Client.findOne({ clientId: req.params.clientId }).select('clientId cardActive withdrawalRequestedAt');
     if (!client) return res.status(404).json({ error: 'Profile not found' });
     const leadsBlockReason = await cardBlockReason(client, req.query.card);
     if (leadsBlockReason) {
@@ -587,7 +587,7 @@ router.get('/ar-targets', async (req, res) => {
 // customized their own layout yet, so the AR app never gets a 404 here.
 router.get('/ar-layout/:clientId', async (req, res) => {
   try {
-    const client = await Client.findOne({ clientId: req.params.clientId }).select('clientId cardActive');
+    const client = await Client.findOne({ clientId: req.params.clientId }).select('clientId cardActive withdrawalRequestedAt');
     const arBlockReason = client ? await cardBlockReason(client, req.query.card) : null;
     if (arBlockReason) {
       // Surfaces verbatim in ArView.jsx's existing loadError UI (see

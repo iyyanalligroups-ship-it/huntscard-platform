@@ -33,9 +33,13 @@ async function requireAuth(req, res, next) {
       return res.status(403).json({ error: 'This endpoint requires a client login' });
     }
 
-    const client = await Client.findOne({ clientId: payload.clientId }).select('blocked');
+    const client = await Client.findOne({ clientId: payload.clientId }).select('blocked withdrawalRequestedAt withdrawalPurgeAt');
     if (client?.blocked) {
       return res.status(403).json({ error: 'This account has been blocked. Contact support.' });
+    }
+    // Consent withdrawn (cooling-off period): every login of this account stops at once.
+    if (client?.withdrawalRequestedAt) {
+      return res.status(403).json({ error: require('../utils/withdrawal').closedMessage(client), code: 'ACCOUNT_CLOSED' });
     }
 
     req.user = payload; // { type: 'client', clientId, loginEmail, sid, sst, iat, exp }

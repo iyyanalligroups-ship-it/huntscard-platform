@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import SafeImage from '../components/SafeImage.js';
 import * as Clipboard from 'expo-clipboard';
 import * as Contacts from 'expo-contacts/legacy';
 import { api, publicUrl, resolveAssetUrl, WEB_URL } from '../api/client.js';
@@ -180,7 +181,7 @@ export default function PublicProfileScreen({ navigation, route }) {
         </View>
 
         <View style={styles.banner}>
-          {profile.bannerUrl && !bannerFailed ? <Image source={{ uri: resolveAssetUrl(profile.bannerUrl) }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setBannerFailed(true)} /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: '#12163a' }]} />}
+          {profile.bannerUrl && !bannerFailed ? <SafeImage source={{ uri: resolveAssetUrl(profile.bannerUrl) }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setBannerFailed(true)} /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: '#12163a' }]} />}
           <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(7,10,18,0.35)' }]} />
         </View>
 

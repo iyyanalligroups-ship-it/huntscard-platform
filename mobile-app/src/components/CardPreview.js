@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
+import SafeImage from './SafeImage.js';
 import { colors } from '../theme/colors.js';
 
 // Card design with the AR QR code overlaid at its saved position (percent of
@@ -11,7 +12,7 @@ export default function CardPreview({ uri, aspect = 85 / 55, qrUri, qrPos = { x:
   const qrSize = Math.round(Math.min(size.width, size.height) * (21.2 / 55));
   return (
     <View style={[styles.box, { aspectRatio: aspect }, style]} onLayout={(e) => setSize(e.nativeEvent.layout)}>
-      {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode={fit} /> : null}
+      {uri ? <SafeImage source={{ uri }} style={StyleSheet.absoluteFill} resizeMode={fit} /> : null}
       {uri && qrUri && qrSize > 0 ? (
         <Image
           source={{ uri: qrUri }}

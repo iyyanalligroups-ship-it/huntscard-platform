@@ -7,7 +7,7 @@ import { Button, Card, Message } from './ui.js';
 
 // Shown on the dashboard to people who signed up before the sign-up consent existed: they accept the Privacy Policy and
 // confirm they are 18 or older, once. "Later" hides it until the app is opened again. The server can switch it off for
-// everyone (SHOW_CONSENT_BANNER=false). English first, then Hindi.
+// everyone (SHOW_CONSENT_BANNER=false). English only.
 let hiddenThisRun = false;
 
 export default function PrivacyConsentBanner() {
@@ -34,15 +34,14 @@ export default function PrivacyConsentBanner() {
   return <Card style={{ gap: 10 }}>
     <Text style={styles.title}>Please review our Privacy Policy</Text>
     <Text style={styles.text}>We use your name, phone number and the details you add to run your account and your card, verify you and contact you about it. Read the <Text style={styles.link} onPress={() => navigation.navigate('Privacy Policy')}>Privacy Policy</Text> and confirm below.</Text>
-    <Text style={styles.text}>कृपया हमारी गोपनीयता नीति पढ़ें। हम आपका नाम, फ़ोन नंबर और आपके जोड़े गए विवरण का उपयोग आपका खाता और कार्ड चलाने, आपकी पहचान जाँचने और इसके बारे में आपसे संपर्क करने के लिए करते हैं। नीति पढ़ें और नीचे पुष्टि करें।</Text>
     <Pressable onPress={() => setAdult((a) => !a)} accessibilityRole="checkbox" accessibilityState={{ checked: adult }} style={styles.row}>
       <View style={[styles.box, adult && styles.boxOn]}>{adult ? <Text style={styles.tick}>✓</Text> : null}</View>
-      <Text style={[styles.text, { flex: 1 }]}>I am 18 years or older and I accept the Privacy Policy.{'\n'}मैं 18 वर्ष या उससे अधिक आयु का हूँ और मैं गोपनीयता नीति स्वीकार करता/करती हूँ।</Text>
+      <Text style={[styles.text, { flex: 1 }]}>I am 18 years or older and I accept the Privacy Policy.</Text>
     </Pressable>
     <Message>{error}</Message>
     <View style={{ flexDirection: 'row', gap: 8 }}>
-      <View style={{ flex: 1 }}><Button title={busy ? 'Saving…' : 'Accept / स्वीकार करें'} disabled={!adult || busy} onPress={accept} /></View>
-      <View style={{ flex: 1 }}><Button kind="secondary" title="Later / बाद में" disabled={busy} onPress={() => { hiddenThisRun = true; setShow(false); }} /></View>
+      <View style={{ flex: 1 }}><Button title={busy ? 'Saving…' : 'Accept'} disabled={!adult || busy} onPress={accept} /></View>
+      <View style={{ flex: 1 }}><Button kind="secondary" title="Later" disabled={busy} onPress={() => { hiddenThisRun = true; setShow(false); }} /></View>
     </View>
   </Card>;
 }

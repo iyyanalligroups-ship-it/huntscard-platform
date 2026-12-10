@@ -30,6 +30,9 @@ const VideoShort = require('../models/VideoShort');
 const Card = require('../models/Card');
 const CardTicket = require('../models/CardTicket');
 const SupportTicket = require('../models/SupportTicket');
+const PrivacyWithdrawal = require('../models/PrivacyWithdrawal');
+// "Raise a ticket" from Privacy & consent files a ticket whose subject starts like this (website and app alike)
+const DATA_REQUEST_SUBJECT = /^Data request:/;
 const Notification = require('../models/Notification');
 const { deleteClientData } = require('../utils/clientCascade');
 const ClientVerificationOtp = require('../models/ClientVerificationOtp');
@@ -443,7 +446,7 @@ router.delete('/faq/:id', requireAdmin, async (req, res) => {
 router.get('/stats', requireAdmin, async (req, res) => {
   const now = new Date();
   const monthWindowStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1));
-  const [totalClients, paid, encoded, adminCount, planCount, latestClient, monthlyAgg, pendingRequests, cardsByPlanAgg, recentClients, unclaimedOrders, unreadMessages, openCardTickets, unreadChats, pendingMagicPosterOrders, openSupportTickets] = await Promise.all([
+  const [totalClients, paid, encoded, adminCount, planCount, latestClient, monthlyAgg, pendingRequests, cardsByPlanAgg, recentClients, unclaimedOrders, unreadMessages, openCardTickets, unreadChats, pendingMagicPosterOrders, openSupportTickets, openDataRequests, unseenWithdrawals] = await Promise.all([
     // (declared last so the order of the counts above is unchanged)
     Client.countDocuments({}),
     Client.countDocuments({ paid: true }),
@@ -498,6 +501,9 @@ router.get('/stats', requireAdmin, async (req, res) => {
     ChatMessage.distinct('clientId', { sender: 'client', read: false }).then((ids) => ids.length),
     MagicPosterOrder.countDocuments({ paymentStatus: 'paid', status: 'ordered' }),
     SupportTicket.countDocuments({ status: { $ne: 'resolved' } }),
+    // DPDP: data requests still open, and consent withdrawals no admin has looked at yet
+    SupportTicket.countDocuments({ subject: DATA_REQUEST_SUBJECT, status: { $ne: 'resolved' } }),
+    PrivacyWithdrawal.countDocuments({ seenByAdmin: false }),
   ]);
 
   const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -548,6 +554,9 @@ router.get('/stats', requireAdmin, async (req, res) => {
     unreadChats,
     pendingMagicPosterOrders,
     openSupportTickets,
+    openDataRequests,
+    unseenWithdrawals,
+    dpdpAttention: openDataRequests + unseenWithdrawals, // the sidebar badge on DPDP
   };
 
   // Revenue -- Admin Prime only (see models/Admin.js's role comment).
@@ -5527,6 +5536,246 @@ router.get('/backup/download/:id', requireSeniorAdmin, (req, res) => {
   res.setHeader('Content-Length', job.buffer.length);
   res.setHeader('Content-Disposition', `attachment; filename="${job.filename}"`);
   res.end(job.buffer, () => backupJobs.delete(job.id));
+});
+
+// -----------------------------------------------------------------------
+// DPDP Act: consent given or not, data requests (copy / correct / delete) and consent withdrawals.
+// -----------------------------------------------------------------------
+const DPDP_ANSWER_DAYS = 90; // a data request must be answered within this many days
+const DPDP_KINDS = [
+  { kind: 'copy', words: 'a copy of my personal data' },
+  { kind: 'correct', words: 'correction of my personal data' },
+  { kind: 'erase', words: 'deletion of my personal data' },
+];
+const dpdpKindOf = (subject) => DPDP_KINDS.find((k) => String(subject || '').includes(k.words))?.kind || 'other';
+const dpdpPage = (req, def = 10) => ({
+  limit: Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || def)),
+  skip: Math.max(0, parseInt(req.query.skip, 10) || 0),
+});
+
+// GET /api/admin/dpdp/summary
+router.get('/dpdp/summary', requireAdmin, async (req, res) => {
+  try {
+    const now = new Date();
+    const dueBefore = new Date(now.getTime() - DPDP_ANSWER_DAYS * 86400000); // opened before this = overdue
+    const requestOpen = { subject: DATA_REQUEST_SUBJECT, status: { $ne: 'resolved' } };
+    const [total, given, bySource, adults, reqOpen, reqOverdue, reqDone, wTotal, wUnseen, wPending] = await Promise.all([
+      Client.countDocuments({}),
+      Client.countDocuments({ consentAcceptedAt: { $ne: null } }),
+      Client.aggregate([{ $match: { consentAcceptedAt: { $ne: null } } }, { $group: { _id: '$consentSource', n: { $sum: 1 } } }]),
+      Client.countDocuments({ adultConfirmed: true }),
+      SupportTicket.countDocuments(requestOpen),
+      SupportTicket.countDocuments({ ...requestOpen, createdAt: { $lt: dueBefore } }),
+      SupportTicket.countDocuments({ subject: DATA_REQUEST_SUBJECT, status: 'resolved' }),
+      PrivacyWithdrawal.countDocuments({}),
+      PrivacyWithdrawal.countDocuments({ seenByAdmin: false }),
+      PrivacyWithdrawal.countDocuments({ status: 'pending' }),
+    ]);
+    res.json({
+      consent: { total, given, missing: total - given, adultConfirmed: adults, bySource: Object.fromEntries(bySource.map((r) => [r._id || 'unknown', r.n])) },
+      requests: { open: reqOpen, overdue: reqOverdue, resolved: reqDone, answerWithinDays: DPDP_ANSWER_DAYS },
+      withdrawals: { total: wTotal, unseen: wUnseen, pending: wPending },
+    });
+  } catch (err) {
+    console.error('[admin dpdp summary]', err);
+    res.status(500).json({ error: 'Failed to load the DPDP summary' });
+  }
+});
+
+// GET /api/admin/dpdp/consents?status=given|missing&q=text&limit=10&skip=0
+router.get('/dpdp/consents', requireAdmin, async (req, res) => {
+  try {
+    const filter = {};
+    if (req.query.status === 'given') filter.consentAcceptedAt = { $ne: null };
+    else if (req.query.status === 'missing') filter.consentAcceptedAt = null;
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 60) : '';
+    if (q) {
+      const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [{ fullName: re }, { phone: re }, { clientId: re }, { loginEmail: re }];
+    }
+    const { limit, skip } = dpdpPage(req);
+    const sort = req.query.status === 'given' ? { consentAcceptedAt: -1, _id: -1 } : { createdAt: -1, _id: -1 };
+    const [rows, total] = await Promise.all([
+      Client.find(filter).sort(sort).skip(skip).limit(limit).select('clientId fullName phone loginEmail consentAcceptedAt adultConfirmed consentSource consentRecordedBy createdAt').lean(),
+      Client.countDocuments(filter),
+    ]);
+    res.json({
+      total,
+      hasMore: skip + rows.length < total,
+      consents: rows.map((c) => ({
+        clientId: c.clientId,
+        name: c.fullName || '',
+        phone: c.phone || '',
+        email: c.loginEmail || '',
+        given: !!c.consentAcceptedAt,
+        acceptedAt: c.consentAcceptedAt || null,
+        source: c.consentSource || null,
+        adultConfirmed: !!c.adultConfirmed,
+        recordedBy: c.consentRecordedBy || null,
+        joinedAt: c.createdAt || null,
+      })),
+    });
+  } catch (err) {
+    console.error('[admin dpdp consents]', err);
+    res.status(500).json({ error: 'Failed to load consents' });
+  }
+});
+
+// GET /api/admin/dpdp/requests?status=open|overdue|resolved&limit=10&skip=0
+// Data requests are support tickets; the answer (and its status) lives on the ticket, so this is a focused view of them.
+router.get('/dpdp/requests', requireAdmin, async (req, res) => {
+  try {
+    const now = new Date();
+    const dueBefore = new Date(now.getTime() - DPDP_ANSWER_DAYS * 86400000);
+    const filter = { subject: DATA_REQUEST_SUBJECT };
+    if (req.query.status === 'open') filter.status = { $ne: 'resolved' };
+    else if (req.query.status === 'overdue') { filter.status = { $ne: 'resolved' }; filter.createdAt = { $lt: dueBefore }; }
+    else if (req.query.status === 'resolved') filter.status = 'resolved';
+    const { limit, skip } = dpdpPage(req);
+    const [tickets, total] = await Promise.all([
+      SupportTicket.find(filter).sort({ createdAt: filter.status === 'resolved' || !filter.status ? -1 : 1, _id: -1 }).skip(skip).limit(limit), // open ones: oldest first (most urgent); resolved / all: newest first
+      SupportTicket.countDocuments(filter),
+    ]);
+    const named = await withClientNames(tickets);
+    res.json({
+      total,
+      hasMore: skip + tickets.length < total,
+      requests: named.map((t) => {
+        const dueAt = new Date(new Date(t.createdAt).getTime() + DPDP_ANSWER_DAYS * 86400000);
+        const open = t.status !== 'resolved';
+        return {
+          _id: t._id,
+          ticketNumber: t.ticketNumber,
+          kind: dpdpKindOf(t.subject),
+          clientId: t.clientId,
+          clientName: t.clientName,
+          status: t.status,
+          raisedAt: t.createdAt,
+          dueAt,
+          daysLeft: open ? Math.ceil((dueAt.getTime() - now.getTime()) / 86400000) : null,
+          overdue: open && dueAt.getTime() < now.getTime(),
+          takenBy: t.takenBy?.name || null,
+          details: (t.messages?.[0]?.text || '').replace(/^DATA REQUEST \(DPDP\):\s*/, '').slice(0, 400),
+        };
+      }),
+    });
+  } catch (err) {
+    console.error('[admin dpdp requests]', err);
+    res.status(500).json({ error: 'Failed to load data requests' });
+  }
+});
+
+// GET /api/admin/dpdp/withdrawals?limit=10&skip=0
+// status: pending = account closed, data held until purgeAt (can be restored); restored; deleted = erased for good.
+// While pending, the person's name and contact are looked up live from the account (nothing extra is stored).
+router.get('/dpdp/withdrawals', requireAdmin, async (req, res) => {
+  try {
+    const { limit, skip } = dpdpPage(req);
+    const now = Date.now();
+    const [rows, total] = await Promise.all([
+      PrivacyWithdrawal.find({}).sort({ withdrawnAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
+      PrivacyWithdrawal.countDocuments({}),
+    ]);
+    const pendingIds = rows.filter((w) => w.status === 'pending').map((w) => w.clientId);
+    const people = pendingIds.length ? await Client.find({ clientId: { $in: pendingIds } }).select('clientId fullName phone loginEmail').lean() : [];
+    const byId = Object.fromEntries(people.map((c) => [c.clientId, c]));
+    res.json({
+      total,
+      hasMore: skip + rows.length < total,
+      withdrawals: rows.map((w) => ({
+        _id: w._id,
+        clientId: w.clientId,
+        status: w.status || 'deleted', // records made before the cooling-off period existed were deleted at once
+        withdrawnAt: w.withdrawnAt,
+        purgeAt: w.purgeAt || null,
+        daysLeft: w.status === 'pending' && w.purgeAt ? Math.max(0, Math.ceil((new Date(w.purgeAt).getTime() - now) / 86400000)) : null,
+        deletedAt: w.deletedAt || null,
+        restoredAt: w.restoredAt || null,
+        restoredBy: w.restoredBy || null,
+        person: w.status === 'pending' && byId[w.clientId] ? { name: byId[w.clientId].fullName || '', phone: byId[w.clientId].phone || '', email: byId[w.clientId].loginEmail || '' } : null,
+        removed: w.removed || {},
+        keptPaidOrders: !!w.keptPaidOrders,
+        seenByAdmin: !!w.seenByAdmin,
+        seenBy: w.seenBy || null,
+        seenAt: w.seenAt || null,
+      })),
+    });
+  } catch (err) {
+    console.error('[admin dpdp withdrawals]', err);
+    res.status(500).json({ error: 'Failed to load withdrawals' });
+  }
+});
+
+const dpdpAudit = (req, action, summary, details) =>
+  require('../models/AdminAuditLog').create({ kind: 'dpdp', adminEmail: String(req.admin?.email || ''), action, summary, details }).catch(() => {});
+
+// POST /api/admin/dpdp/withdrawals/:id/restore -- the person asked to get the account back inside the cooling-off period
+router.post('/dpdp/withdrawals/:id/restore', requireAdmin, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid id' });
+    const w = await PrivacyWithdrawal.findById(req.params.id);
+    if (!w) return res.status(404).json({ error: 'Withdrawal not found' });
+    if (w.status !== 'pending') return res.status(409).json({ error: w.status === 'deleted' ? 'This account was already deleted for good, so it cannot be restored.' : 'This account was already restored.' });
+    const result = await require('../utils/withdrawal').restoreWithdrawal(w, req.admin?.email);
+    if (!result) return res.status(409).json({ error: 'This account can no longer be restored.' });
+    await dpdpAudit(req, 'withdrawal-restore', `Restored the account ${w.clientId} after a consent withdrawal`, { clientId: w.clientId });
+    require('../utils/supportMail').sendWithdrawalRestored({ client: result.client });
+    res.json({ ok: true, clientId: w.clientId });
+  } catch (err) {
+    console.error('[admin dpdp restore]', err);
+    res.status(500).json({ error: 'Could not restore the account' });
+  }
+});
+
+// POST /api/admin/dpdp/withdrawals/:id/delete-now -- the person wants it gone now, not after the cooling-off period
+router.post('/dpdp/withdrawals/:id/delete-now', requireAdmin, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: 'Invalid id' });
+    const w = await PrivacyWithdrawal.findById(req.params.id);
+    if (!w) return res.status(404).json({ error: 'Withdrawal not found' });
+    if (w.status !== 'pending') return res.status(409).json({ error: 'This account is not waiting to be deleted.' });
+    const done = await require('../utils/withdrawal').purgeWithdrawal(w);
+    if (!done) return res.status(409).json({ error: 'This account is not waiting to be deleted any more.' });
+    await dpdpAudit(req, 'withdrawal-delete-now', `Deleted the account ${w.clientId} for good, before the end of the cooling-off period`, { clientId: w.clientId });
+    res.json({ ok: true, clientId: w.clientId });
+  } catch (err) {
+    console.error('[admin dpdp delete-now]', err);
+    res.status(500).json({ error: 'Could not delete the account' });
+  }
+});
+
+// GET /api/admin/dpdp/data-copy/:clientId -- the "copy of my data" answer: one Excel file with everything held about the
+// person. Staff then send it ONLY to the phone number or email on the account (see DPDP Compliance & SOP). Every
+// download is written to the audit log, because it is a full copy of someone's personal data.
+router.get('/dpdp/data-copy/:clientId', requireAdmin, async (req, res) => {
+  try {
+    const built = await require('../utils/dataCopy').buildDataCopy(String(req.params.clientId), { requestedBy: String(req.admin?.email || '') });
+    if (!built) return res.status(404).json({ error: 'That client no longer exists.' });
+    await require('../models/AdminAuditLog').create({
+      kind: 'dpdp',
+      adminEmail: String(req.admin?.email || ''),
+      action: 'data-copy-download',
+      summary: `Downloaded a copy of the data of ${built.client.clientId}`,
+      details: { clientId: built.client.clientId },
+    }).catch(() => {});
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="huntstag-data-${built.client.clientId}.xlsx"`);
+    res.end(built.buffer);
+  } catch (err) {
+    console.error('[admin dpdp data-copy]', err);
+    res.status(500).json({ error: 'Could not build the data copy' });
+  }
+});
+
+// POST /api/admin/dpdp/withdrawals/seen -- the admin has looked at the withdrawals (clears the sidebar badge)
+router.post('/dpdp/withdrawals/seen', requireAdmin, async (req, res) => {
+  try {
+    const r = await PrivacyWithdrawal.updateMany({ seenByAdmin: false }, { $set: { seenByAdmin: true, seenAt: new Date(), seenBy: String(req.admin?.email || 'admin') } });
+    res.json({ ok: true, marked: r.modifiedCount || 0 });
+  } catch (err) {
+    console.error('[admin dpdp seen]', err);
+    res.status(500).json({ error: 'Failed to mark as seen' });
+  }
 });
 
 module.exports = router;

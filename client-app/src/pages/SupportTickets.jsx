@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { LifeBuoy, Plus, RefreshCw, Send, ArrowLeft, X } from 'lucide-react';
+import { LifeBuoy, Plus, RefreshCw, Send, ArrowLeft, X, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { api } from '../api.js';
 import ThemedSelect from '../components/ThemedSelect.jsx';
 
@@ -14,6 +14,7 @@ const CATEGORY_LABEL = Object.fromEntries(CATEGORIES.map((c) => [c.value, c.labe
 const STATUS_LABEL = { open: 'Open', in_progress: 'In progress', resolved: 'Resolved' };
 const SUBJECT_MAX = 120;
 const DESC_MIN = 10;
+const PAGE_SIZE = 10; // tickets per page in the list
 const DESC_MAX = 2000;
 
 // Enter sends the message; Shift+Enter adds a new line. (Ignored while an input method is composing text.)
@@ -31,6 +32,7 @@ function when(value) {
 
 export default function SupportTickets() {
   const [tickets, setTickets] = useState(null); // null while loading
+  const [page, setPage] = useState(1);
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
@@ -54,6 +56,7 @@ export default function SupportTickets() {
   const [reply, setReply] = useState('');
   const [replying, setReplying] = useState(false);
   const threadEnd = useRef(null);
+  const [openMails, setOpenMails] = useState({}); // message id -> true/false; untouched = only the newest message is open
 
   function showToast(text, kind = 'success') {
     setToast({ text, kind });
@@ -202,17 +205,36 @@ export default function SupportTickets() {
           </div>
 
           <div className="tickets-thread tickets-mails" aria-live="polite">
-            {t.messages.map((m, i) => (
-              <article key={m._id} className={`tickets-mail tickets-mail--${m.from}`}>
-                <dl className="tickets-mail-head">
-                  <div><dt>From</dt><dd>{m.from === 'admin' ? 'Support team' : 'You'}</dd></div>
-                  <div><dt>To</dt><dd>{m.from === 'admin' ? 'You' : 'Support team'}</dd></div>
-                  <div><dt>Date</dt><dd>{when(m.at)}</dd></div>
-                  <div><dt>Subject</dt><dd>{i === 0 ? t.subject : `Re: ${t.subject}`}</dd></div>
-                </dl>
-                <div className="tickets-mail-body">{m.text}</div>
-              </article>
-            ))}
+            {t.messages.map((m, i) => {
+              const open = openMails[m._id] ?? i === t.messages.length - 1;
+              const who = m.from === 'admin' ? 'Support team' : 'You';
+              return (
+                <article key={m._id} className={`tickets-mail tickets-mail--${m.from}${open ? ' is-open' : ''}`}>
+                  <button
+                    type="button"
+                    className="secondary tickets-mail-toggle"
+                    aria-expanded={open}
+                    onClick={() => setOpenMails((o) => ({ ...o, [m._id]: !open }))}
+                  >
+                    <span className="tickets-mail-who">{who}</span>
+                    <span className="tickets-mail-snippet">{open ? (i === 0 ? t.subject : `Re: ${t.subject}`) : m.text}</span>
+                    <span className="tickets-mail-when">{when(m.at)}</span>
+                    <ChevronDown size={16} aria-hidden="true" className="tickets-mail-chevron" />
+                  </button>
+                  {open && (
+                    <>
+                      <dl className="tickets-mail-head">
+                        <div><dt>From</dt><dd>{who}</dd></div>
+                        <div><dt>To</dt><dd>{m.from === 'admin' ? 'You' : 'Support team'}</dd></div>
+                        <div><dt>Date</dt><dd>{when(m.at)}</dd></div>
+                        <div><dt>Subject</dt><dd>{i === 0 ? t.subject : `Re: ${t.subject}`}</dd></div>
+                      </dl>
+                      <div className="tickets-mail-body">{m.text}</div>
+                    </>
+                  )}
+                </article>
+              );
+            })}
             <div ref={threadEnd} />
           </div>
 
@@ -312,8 +334,8 @@ export default function SupportTickets() {
         </div>
       ) : (
         <div className="tickets-list">
-          {tickets.map((t) => (
-            <button type="button" key={t._id} className="card tickets-row" onClick={() => openDetails(t._id)}>
+          {tickets.slice((Math.min(page, Math.ceil(tickets.length / PAGE_SIZE)) - 1) * PAGE_SIZE, Math.min(page, Math.ceil(tickets.length / PAGE_SIZE)) * PAGE_SIZE).map((t) => (
+            <button type="button" key={t._id} className="card secondary tickets-row" onClick={() => openDetails(t._id)}>
               <div className="tickets-row-main">
                 <span className="tickets-number">{t.ticketNumber}{t.clientUnread && <i className="tickets-dot" title="New reply" />}</span>
                 <strong>{t.subject}</strong>
@@ -326,6 +348,17 @@ export default function SupportTickets() {
               <span className={`tickets-status tickets-status--${t.status}`}>{STATUS_LABEL[t.status]}</span>
             </button>
           ))}
+          {tickets.length > PAGE_SIZE && (() => {
+            const pages = Math.ceil(tickets.length / PAGE_SIZE);
+            const cur = Math.min(page, pages);
+            return (
+              <nav className="tickets-pager" aria-label="Ticket pages">
+                <button type="button" className="secondary" disabled={cur <= 1} onClick={() => setPage(cur - 1)}><ChevronLeft size={14} aria-hidden="true" /> Previous</button>
+                <span>Page {cur} of {pages} · {tickets.length} tickets</span>
+                <button type="button" className="secondary" disabled={cur >= pages} onClick={() => setPage(cur + 1)}>Next <ChevronRight size={14} aria-hidden="true" /></button>
+              </nav>
+            );
+          })()}
         </div>
       )}
       {toastEl}

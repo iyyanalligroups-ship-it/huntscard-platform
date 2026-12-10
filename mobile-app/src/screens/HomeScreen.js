@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import SafeImage from '../components/SafeImage.js';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from '@react-navigation/native';
 import { api, resolveAssetUrl } from '../api/client.js';
@@ -115,7 +116,7 @@ export default function HomeScreen({ navigation }) {
     <LinearGradient colors={['#0b3fb8', '#1565ff', '#4d8dff']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
       <View style={styles.heroTop}>
         {session ? <View style={styles.avatar}>
-          {me && me.photoUrl ? <Image source={{ uri: resolveAssetUrl(me.photoUrl) }} style={styles.avatarImg} /> : <Text style={styles.avatarText}>{initialsOf(me && me.fullName) || '?'}</Text>}
+          {me && me.photoUrl ? <SafeImage source={{ uri: resolveAssetUrl(me.photoUrl) }} style={styles.avatarImg} /> : <Text style={styles.avatarText}>{initialsOf(me && me.fullName) || '?'}</Text>}
         </View> : <View style={styles.logoTile}><Image source={require('../../assets/wolf-source.png')} style={styles.logo} resizeMode="contain" /></View>}
         <View style={{ flex: 1 }}>
           <Text style={styles.heroKicker}>{session ? 'Welcome back' : 'NFC smart business card'}</Text>
@@ -188,7 +189,7 @@ export default function HomeScreen({ navigation }) {
       <View style={[styles.padH, styles.rowBetween]}><Text style={styles.h2}>Magic Posters</Text><Pressable onPress={go('Magic Poster')} hitSlop={8}><Text style={styles.link}>Shop</Text></Pressable></View>
       <Text style={[styles.sub, styles.padH]}>Scan a poster and a video plays on top of it. No app, no login.</Text>
       {posters.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail}>
-        {posters.map((p) => <Image key={p._id} source={{ uri: resolveAssetUrl(p.imageUrl) }} style={styles.poster} resizeMode="cover" />)}
+        {posters.map((p) => <SafeImage key={p._id} source={{ uri: resolveAssetUrl(p.imageUrl) }} style={styles.poster} resizeMode="cover" />)}
       </ScrollView> : null}
       <View style={[styles.padH, { flexDirection: 'row', gap: 10 }]}>
         <Button title="Shop posters" onPress={go('Magic Poster')} style={{ flex: 1 }} />
@@ -276,12 +277,12 @@ function PlanCard({ plan, onPress }) {
   const price = planPrice(plan);
   return <View style={styles.plan}>
     <Pressable onPress={onPress} style={styles.planMedia}>
-      {image ? <Image source={{ uri: resolveAssetUrl(image) }} style={styles.planImage} resizeMode="contain" /> : <Glyph name="card" size={30} color={BODY} />}
+      {image ? <SafeImage source={{ uri: resolveAssetUrl(image) }} style={styles.planImage} resizeMode="contain" /> : <Glyph name="card" size={30} color={BODY} />}
     </Pressable>
     <Text style={styles.planName} numberOfLines={1}>{plan.name}</Text>
     {variants.length > 1 ? <View style={styles.swatches}>
       {variants.slice(0, 5).map((v, i) => <Pressable key={v._id || i} onPress={() => setVi(i)} accessibilityLabel={v.name} style={[styles.swatch, i === vi && styles.swatchOn]}>
-        <Image source={{ uri: resolveAssetUrl(v.frontImageUrl) }} style={styles.swatchImg} />
+        <SafeImage source={{ uri: resolveAssetUrl(v.frontImageUrl) }} style={styles.swatchImg} />
       </Pressable>)}
     </View> : null}
     <View style={styles.planFoot}>

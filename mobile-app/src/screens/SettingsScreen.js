@@ -11,9 +11,9 @@ function confirm(title, message, confirmLabel, onConfirm) {
 }
 
 const DATA_REQUESTS = [
-  { value: 'copy', label: 'Send me a copy of my data / मेरे डेटा की प्रति भेजें', wording: 'a copy of my personal data' },
-  { value: 'correct', label: 'Correct my data / मेरा डेटा सुधारें', wording: 'correction of my personal data' },
-  { value: 'erase', label: 'Delete my data / मेरा डेटा हटाएँ', wording: 'deletion of my personal data' },
+  { value: 'copy', label: 'Send me a copy of my data', wording: 'a copy of my personal data' },
+  { value: 'correct', label: 'Correct my data', wording: 'correction of my personal data' },
+  { value: 'erase', label: 'Delete my data', wording: 'deletion of my personal data' },
 ];
 
 export default function SettingsScreen() {
@@ -26,6 +26,7 @@ export default function SettingsScreen() {
   const [reqBusy, setReqBusy] = useState(false);
   const [reqError, setReqError] = useState('');
   const [reqSent, setReqSent] = useState(false);
+  const [graceDays, setGraceDays] = useState(7); // how long a withdrawn account can still be restored (0 = deleted at once)
   const [wdPassword, setWdPassword] = useState('');
   const [wdBusy, setWdBusy] = useState(false);
   const [wdError, setWdError] = useState('');
@@ -41,7 +42,7 @@ export default function SettingsScreen() {
   const [saved, setSaved] = useState(false);
 
   const load = useCallback(async () => {
-    api.getProfile().then((p) => { setCardActive(p.cardActive !== false); setAccepted(p.consentAcceptedAt || null); }).catch(() => {});
+    api.getProfile().then((p) => { setCardActive(p.cardActive !== false); setAccepted(p.consentAcceptedAt || null); if (typeof p.withdrawalGraceDays === 'number') setGraceDays(p.withdrawalGraceDays); }).catch(() => {});
     api.getMyCards().then(setCards).catch((err) => setCardsError(err.message));
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -73,7 +74,7 @@ export default function SettingsScreen() {
   async function sendDataRequest() {
     setReqError(''); setReqSent(false);
     const chosen = DATA_REQUESTS.find((r) => r.value === reqKind);
-    if (reqKind === 'correct' && reqText.trim().length < 10) return setReqError('Write what is wrong and what it should be. / बताएँ कि क्या गलत है और क्या होना चाहिए।');
+    if (reqKind === 'correct' && reqText.trim().length < 10) return setReqError('Write what is wrong and what it should be.');
     setReqBusy(true);
     try {
       const extra = reqText.trim() ? '\n\n' + reqText.trim() : '';
@@ -84,9 +85,17 @@ export default function SettingsScreen() {
 
   async function withdrawConsent() {
     setWdError('');
-    if (!wdPassword) return setWdError('Enter your current password to confirm. / पुष्टि के लिए अपना वर्तमान पासवर्ड डालें।');
+    if (!wdPassword) return setWdError('Enter your current password to confirm.');
     setWdBusy(true);
-    try { await api.withdrawConsent(wdPassword); await signOut(); }
+    try {
+      const r = await api.withdrawConsent(wdPassword);
+      if (r && r.pending && r.purgeAt) {
+        // tell them now: they are about to be signed out
+        const until = new Date(r.purgeAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+        Alert.alert('Your account is closed', `You have ${graceDays} days to get it back. Contact support before ${until} and we can restore it. After that date your data is deleted for good and cannot be recovered.`);
+      }
+      await signOut();
+    }
     catch (err) { setWdError(err.message); setWdBusy(false); }
   }
 
@@ -96,9 +105,9 @@ export default function SettingsScreen() {
       <SectionTitle>Change password</SectionTitle>
       <Message>{error}</Message>
       {saved && !error ? <Message tone="success">Password updated.</Message> : null}
-      <PasswordField label="Current password" value={form.current} onChangeText={set('current')} />
-      <PasswordField label="New password" value={form.next} onChangeText={set('next')} hint="At least 8 characters." />
-      <PasswordField label="Confirm new password" value={form.confirm} onChangeText={set('confirm')} />
+      <PasswordField label="Current password" placeholder="Enter your current password" value={form.current} onChangeText={set('current')} />
+      <PasswordField label="New password" placeholder="Enter a new password" value={form.next} onChangeText={set('next')} hint="At least 8 characters." />
+      <PasswordField label="Confirm new password" placeholder="Re-enter the new password" value={form.confirm} onChangeText={set('confirm')} />
       <Button title={saving ? 'Saving…' : 'Update password'} disabled={saving || !form.current || form.next.length < 8} onPress={submitPassword} />
     </Card>
 
@@ -124,27 +133,27 @@ export default function SettingsScreen() {
     </Card> : null}
 
     <Card style={{ gap: 10 }}>
-      <SectionTitle>Privacy & consent / गोपनीयता और सहमति</SectionTitle>
-      <Text style={styles.dim}>{accepted === undefined ? 'Checking…' : accepted ? `Privacy Policy accepted on ${new Date(accepted).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}. / गोपनीयता नीति स्वीकार की गई।` : 'No acceptance recorded yet. You will see a banner on your dashboard to accept. / अभी कोई स्वीकृति दर्ज नहीं है।'}</Text>
-      <Text style={styles.dim}>Your name, phone number and email run your account and card. What you put on your card is shown to people who tap or scan it. Your contacts, their photos, card artwork, orders and messages stay private to you. / आपके कार्ड पर रखी जानकारी कार्ड टैप या स्कैन करने वालों को दिखती है; आपके संपर्क, उनकी फ़ोटो, कार्ड डिज़ाइन, ऑर्डर और संदेश निजी रहते हैं।</Text>
-      <Button kind="secondary" title="Read the Privacy Policy / गोपनीयता नीति" onPress={() => navigation.navigate('Privacy Policy')} />
+      <SectionTitle>Privacy & consent</SectionTitle>
+      <Text style={styles.dim}>{accepted === undefined ? 'Checking…' : accepted ? `Privacy Policy accepted on ${new Date(accepted).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'No acceptance recorded yet. You will see a banner on your dashboard to accept.'}</Text>
+      <Text style={styles.dim}>Your name, phone number and email run your account and card. What you put on your card is shown to people who tap or scan it. Your contacts, their photos, card artwork, orders and messages stay private to you.</Text>
+      <Button kind="secondary" title="Read the Privacy Policy" onPress={() => navigation.navigate('Privacy Policy')} />
     </Card>
 
     <Card style={{ gap: 12 }}>
-      <SectionTitle hint="We answer within 90 days and send your data only to the phone number or email on your account. / हम 90 दिनों के भीतर उत्तर देते हैं और डेटा केवल आपके खाते के फ़ोन नंबर या ईमेल पर भेजते हैं।">Request my data / मेरा डेटा माँगें</SectionTitle>
+      <SectionTitle hint="We answer within 90 days and send your data only to the phone number or email on your account.">Request my data</SectionTitle>
       <SelectField label="What do you need?" value={reqKind} onChange={setReqKind} options={DATA_REQUESTS.map((r) => ({ value: r.value, label: r.label }))} />
       <Field label={reqKind === 'correct' ? 'What should be corrected? *' : 'Anything we should know? (optional)'} multiline value={reqText} onChangeText={setReqText} />
       <Message>{reqError}</Message>
-      {reqSent ? <Message tone="success">Request sent. We answer within 90 days. / अनुरोध भेज दिया गया है।</Message> : null}
-      <Button title={reqBusy ? 'Sending…' : 'Send request / अनुरोध भेजें'} disabled={reqBusy} onPress={sendDataRequest} />
+      {reqSent ? <Message tone="success">Request sent. We answer within 90 days.</Message> : null}
+      <Button title={reqBusy ? 'Sending…' : 'Send request'} disabled={reqBusy} onPress={sendDataRequest} />
     </Card>
 
     <Card style={{ gap: 12 }}>
-      <SectionTitle hint="We stop using your data, delete your profile, cards, contacts and files, and close your account. Paid orders are kept as accounting records. This cannot be undone. / हम आपके डेटा का उपयोग बंद करते हैं, प्रोफ़ाइल, कार्ड, संपर्क और फ़ाइलें हटाते हैं और खाता बंद करते हैं। भुगतान किए गए ऑर्डर लेखा रिकॉर्ड के रूप में रखे जाते हैं।">Withdraw consent / सहमति वापस लें</SectionTitle>
-      <PasswordField label="Current password" value={wdPassword} onChangeText={setWdPassword} />
+      <SectionTitle hint={graceDays > 0 ? `Your account is closed right away. Your profile, cards, contacts and files are deleted for good after ${graceDays} days. If you change your mind before then, contact support and we can bring it back. Paid orders are kept as accounting records.` : 'We stop using your data, delete your profile, cards, contacts and files, and close your account. Paid orders are kept as accounting records. This cannot be undone.'}>Withdraw consent</SectionTitle>
+      <PasswordField label="Current password" placeholder="Enter your current password" value={wdPassword} onChangeText={setWdPassword} />
       <Message>{wdError}</Message>
-      <Button kind="danger" title={wdBusy ? 'Working…' : 'Withdraw consent and close account / सहमति वापस लें'} disabled={wdBusy}
-        onPress={() => confirm('Withdraw your consent?', 'We will delete your profile, cards, contacts and files and close your account. Paid orders are kept as accounting records. This cannot be undone.', 'Withdraw and close', withdrawConsent)} />
+      <Button kind="danger" title={wdBusy ? 'Working…' : 'Withdraw consent and close account'} disabled={wdBusy}
+        onPress={() => confirm('Withdraw your consent?', graceDays > 0 ? `Your account is closed right away and your data is deleted for good after ${graceDays} days. Contact support before then if you change your mind. Paid orders are kept as accounting records.` : 'We will delete your profile, cards, contacts and files and close your account. Paid orders are kept as accounting records. This cannot be undone.', 'Withdraw and close', withdrawConsent)} />
     </Card>
 
     <Button kind="danger" icon="logout" title="Log out" onPress={() => confirm('Log out?', 'You will need to sign in again to use your dashboard.', 'Log out', signOut)} />
