@@ -57,8 +57,27 @@ function apiPreconnectPlugin(mode) {
   };
 }
 
+// js-aruco2's svd.js / posit1.js are old "attach to a global" scripts. They used to be loaded as raw text and run with
+// `new Function(...)`, which the live Content-Security-Policy (no 'unsafe-eval') blocks: the whole public card page failed to load.
+// These two files are plain maths, so they are turned into normal ES modules at build time instead (no eval, same results).
+function arucoEsmPlugin() {
+  return {
+    name: 'aruco-esm',
+    enforce: 'pre',
+    transform(code, id) {
+      const file = id.split('?')[0].replace(/\\/g, '/');
+      if (/js-aruco2\/src\/svd\.js$/.test(file)) return { code: `${code.replace('this.SVD = SVD;', '')}\nexport { SVD };\n`, map: null };
+      if (/js-aruco2\/src\/posit1\.js$/.test(file)) {
+        const out = code.replace('this.POS = POS;', '').replace("var SVD = this.SVD || require('./svd').SVD;", "import { SVD } from './svd.js';");
+        return { code: `${out}\nexport { POS };\n`, map: null };
+      }
+      return null;
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), caCertMimePlugin(), apiPreconnectPlugin(mode)],
+  plugins: [arucoEsmPlugin(), react(), caCertMimePlugin(), apiPreconnectPlugin(mode)],
   optimizeDeps: {
     // mind-ar's own source uses Vite-specific `?worker&inline` imports
     // internally (compiler.js/controller.js) -- esbuild's dependency
