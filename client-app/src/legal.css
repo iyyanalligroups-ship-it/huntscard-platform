@@ -1,5 +1,5 @@
 /* Privacy Policy / Terms pages. Own colours (not the dark dashboard theme) so long text stays readable. */
-.legal-page { max-width: 1100px; margin: 0 auto; padding: 40px 20px 72px; color: #1f2937; background: #fff; line-height: 1.7; }
+.legal-page { max-width: calc(1100px * var(--wide, 1)); margin: 0 auto; padding: 40px 20px 72px; color: #1f2937; background: #fff; line-height: 1.7; }
 .legal-page h1 { font-size: 34px; margin: 8px 0 4px; color: #0c1f4d; }
 .legal-crumbs { font-size: 13px; color: #6b7280; }
 .legal-crumbs a { color: #6b7280; text-decoration: none; }

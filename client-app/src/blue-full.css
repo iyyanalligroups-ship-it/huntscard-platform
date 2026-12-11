@@ -201,7 +201,7 @@ html .sh-theme .hero-section.hero-section-split {
   align-items: center;
   column-gap: clamp(48px, 7vw, 132px);
   width: 100%;
-  max-width: 1584px;
+  max-width: calc(1584px * var(--wide, 1));
   min-height: calc(100svh - 99px);
   margin: 0 auto !important;
   padding: clamp(64px, 8vh, 112px) clamp(12px, 2.4vw, 40px) !important;
@@ -617,7 +617,7 @@ html body .register-page .theme-date-trigger.open { border-color: #2196f3 !impor
 @media (max-width: 720px) { html body .register-page .register-grid { grid-template-columns: 1fr; } }
 
 /* ---------- Home: Magic Poster showcase (split panel) ---------- */
-html .sh-theme .home-magic { max-width: 1240px; margin: 0 auto; padding: 24px 16px 8px; }
+html .sh-theme .home-magic { max-width: calc(1240px * var(--wide, 1)); margin: 0 auto; padding: 24px 16px 8px; }
 html .sh-theme .home-magic-panel {
   position: relative;
   display: grid;

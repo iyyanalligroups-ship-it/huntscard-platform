@@ -14,7 +14,7 @@
 @media (max-width: 760px) { .hv3 { margin-top: -24px; margin-bottom: -54px; } }
 
 .hv3-band { padding: 84px var(--gutter); background: #fff; }
-.hv3-in { max-width: 1200px; margin: 0 auto; }
+.hv3-in { max-width: calc(1200px * var(--wide, 1)); margin: 0 auto; }
 .hv3-tint { background: var(--tint); }
 .hv3-dark { background: var(--navy); color: #fff; }
 .hv3-final { background: linear-gradient(115deg, var(--blue), var(--blue-d)); color: #fff; }

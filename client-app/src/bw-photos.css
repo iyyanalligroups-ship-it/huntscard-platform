@@ -33,7 +33,7 @@ html .sh-theme .feature-card:hover .av-cardfan .fan-0, html .sh-theme .step-item
 html .sh-theme .feature-card:hover .av-cardfan .fan-2, html .sh-theme .step-item:hover .av-cardfan .fan-2 { transform: translate(22%, -52%) rotate(13deg); }
 
 /* ---------- HOME hero photograph ---------- */
-html .sh-theme .av-hero-art { width: min(1280px, 100%); margin: 64px auto 0; }
+html .sh-theme .av-hero-art { width: min(calc(1280px * var(--wide, 1)), 100%); margin: 64px auto 0; }
 html .sh-theme .av-hero-art .av-hero-photo { aspect-ratio: 2 / 1; border-radius: 32px; }
 html .sh-theme .av-hero-art .av-hero-photo img { transform: scale(1.04); }
 html .sh-theme .hero-section.hero-section-split { padding-bottom: 0 !important; }

@@ -21,7 +21,7 @@ html body .sh-theme .vm-tag, html body .sh-theme .vm-play { color: #fff !importa
 @media (max-width: 560px) { .plan-variant-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .plan-variant-card { padding: 10px !important; border-radius: 18px !important; } }
 
 /* ===== e-commerce layout: the plan panel spans the full page width, cards in a 4-up grid ===== */
-html body .sh-theme .public-page-shell:has(.plan-variant-grid) { max-width: 1680px; }
+html body .sh-theme .public-page-shell:has(.plan-variant-grid) { max-width: calc(1680px * var(--wide, 1)); }
 html body .sh-theme .checkout-panel.plan-detail-panel:not(#_a):not(#_b),
 html body .sh-theme .checkout-panel.plan-detail-panel.checkout-modal-card-wide:not(#_a):not(#_b) { width: 100% !important; max-width: none !important; margin-left: 0 !important; margin-right: 0 !important; padding: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
 html body .sh-theme .plan-detail-panel .shop-detail-card { width: 100%; max-width: none; }

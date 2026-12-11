@@ -14,13 +14,13 @@
 .hero-trust-line { margin: 14px 0 0; font-size: 14px; opacity: 0.85; }
 .btn-wa { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: 999px; background: #25d366; color: #052e16 !important; font-weight: 700; text-decoration: none; }
 
-.trust-strip { max-width: 1100px; margin: 28px auto; padding: 0 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.trust-strip { max-width: calc(1100px * var(--wide, 1)); margin: 28px auto; padding: 0 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
 .trust-item { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 14px; background: rgba(120, 140, 170, 0.12); border: 1px solid rgba(120, 140, 170, 0.25); }
 .trust-item svg { flex: none; }
 .trust-item b { display: block; font-size: 15px; }
 .trust-item small { font-size: 13px; opacity: 0.8; }
 
-.audience { max-width: 1100px; margin: 56px auto; padding: 0 16px; text-align: center; }
+.audience { max-width: calc(1100px * var(--wide, 1)); margin: 56px auto; padding: 0 16px; text-align: center; }
 .audience-grid { margin-top: 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .audience-card { padding: 18px 12px; border-radius: 14px; background: rgba(120, 140, 170, 0.12); border: 1px solid rgba(120, 140, 170, 0.25); text-decoration: none; color: inherit; }
 .audience-card b { display: block; font-size: 16px; margin-bottom: 4px; }

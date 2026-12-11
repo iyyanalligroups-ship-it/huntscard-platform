@@ -91,7 +91,7 @@ html .sh-theme .hero-section.hero-section-split {
   padding: 120px 0 0 !important;
 }
 html .sh-theme .hero-col-text { max-width: 980px; }
-html .sh-theme .av-hero-art { margin-top: 72px; width: min(1180px, 100%); }
+html .sh-theme .av-hero-art { margin-top: 72px; width: min(calc(1180px * var(--wide, 1)), 100%); }
 html .sh-theme .av-hero-art .av-illo { filter: none; }
 
 /* ---------- stats band ---------- */

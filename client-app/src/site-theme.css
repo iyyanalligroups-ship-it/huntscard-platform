@@ -51,7 +51,7 @@ html body.hv3-active.public-site-active .sh-theme .public-page-shell .btn-second
 html body.hv3-active .sh-theme .public-page-shell a:not([class]):not(.hv3 *) { color: #1565ff; }
 
 /* ---- page rhythm: more air under the white header, same gutters as the homepage ---- */
-html body.hv3-active.public-site-active .public-page-shell { max-width: 1240px; padding: 44px clamp(18px, 4vw, 40px) 80px; }
+html body.hv3-active.public-site-active .public-page-shell { max-width: calc(1240px * var(--wide, 1)); padding: 44px clamp(18px, 4vw, 40px) 80px; }
 @media (max-width: 760px) { html body.hv3-active.public-site-active .public-page-shell { padding: 28px 16px 56px; } }
 
 /* ---- footer: flush under the page, no floating rounded card ---- */

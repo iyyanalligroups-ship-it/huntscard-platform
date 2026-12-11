@@ -316,7 +316,7 @@ html body.public-site-active .sh-theme button.plan-switch-pill.active:not(:disab
    stats: three big lavender numbers
    explore: two columns, feature rows on the left, the card on the right
    ===================================================================== */
-html .sh-theme .home-motion { max-width: 1440px; margin: 0 auto; padding: 0 40px; overflow: visible; }
+html .sh-theme .home-motion { max-width: calc(1440px * var(--wide, 1)); margin: 0 auto; padding: 0 40px; overflow: visible; }
 
 html .sh-theme .hero-section.hero-section-split {
   display: flex;
@@ -461,12 +461,12 @@ html .sh-theme .site-footer-watermark {
   filter: none;
   text-shadow: none;
 }
-html .sh-theme .site-footer-grid { max-width: 1440px; margin: 56px auto 0; border: 0; }
+html .sh-theme .site-footer-grid { max-width: calc(1440px * var(--wide, 1)); margin: 56px auto 0; border: 0; }
 html .sh-theme .site-footer-heading { color: var(--au-silver); font-size: 12px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
 html .sh-theme .site-footer-col a { color: #ffffff; }
 html .sh-theme .site-footer-col a:hover { color: #cbfffc; text-decoration: none; }
 html .sh-theme .site-footer-tagline { color: var(--au-silver); font-size: 15px; }
-html .sh-theme .site-footer-bottom { border-top: 1px solid var(--au-line) !important; color: var(--au-silver); max-width: 1440px; margin: 56px auto 0; }
+html .sh-theme .site-footer-bottom { border-top: 1px solid var(--au-line) !important; color: var(--au-silver); max-width: calc(1440px * var(--wide, 1)); margin: 56px auto 0; }
 
 /* the counter number is a <span> inside <b>: it must inherit the big lavender style, only the label is small */
 html .sh-theme .au-stats .hero-spec-row b,
@@ -517,7 +517,7 @@ html body.public-site-active .sh-theme .why-huntsworld {
 html body.public-site-active .sh-theme .why-huntsworld::before,
 html body.public-site-active .sh-theme .why-huntsworld::after { display: none !important; }
 html .sh-theme .why-huntsworld-inner {
-  max-width: 1280px;
+  max-width: calc(1280px * var(--wide, 1));
   margin: 0 auto;
   display: grid;
   grid-template-columns: 0.9fr 1.1fr;
@@ -696,7 +696,7 @@ html .sh-theme .top-nav {
   padding: 0 40px;
 }
 html .sh-theme .top-nav-row {
-  max-width: 1440px;
+  max-width: calc(1440px * var(--wide, 1));
   margin: 0 auto;
   padding: 22px 0;
   display: grid;
@@ -765,7 +765,7 @@ html .sh-theme .site-footer {
 }
 html .sh-theme .site-footer-watermark-wrap { display: none; }
 html .sh-theme .site-footer-grid {
-  max-width: 1440px;
+  max-width: calc(1440px * var(--wide, 1));
   margin: 0 auto;
   padding: 0;
   display: grid;
@@ -791,7 +791,7 @@ html .sh-theme .site-footer-heading { margin-bottom: 12px; font-size: 11px; lett
 html .sh-theme .site-footer-col a { font-size: 18px; letter-spacing: -0.01em; color: #ffffff; position: relative; }
 html .sh-theme .site-footer-col a:hover { color: #cbfffc; text-decoration: none; }
 html .sh-theme .site-footer-bottom {
-  max-width: 1440px;
+  max-width: calc(1440px * var(--wide, 1));
   margin: 96px auto 0;
   padding-top: 24px;
   border-top: 1px solid var(--au-line) !important;
@@ -870,7 +870,7 @@ html .sh-theme .site-footer {
   overflow: hidden;
 }
 html .sh-theme .site-footer-grid {
-  max-width: 1440px;
+  max-width: calc(1440px * var(--wide, 1));
   margin: 0 auto;
   display: grid;
   grid-template-columns: 1.4fr 1fr 1fr 1fr;
@@ -931,7 +931,7 @@ html .sh-theme .site-footer-watermark {
   transform: none;
 }
 html .sh-theme .site-footer-bottom {
-  max-width: 1440px;
+  max-width: calc(1440px * var(--wide, 1));
   margin: 0 auto;
   padding: 26px 0 30px;
   border-top: 1px solid var(--au-line) !important;
@@ -1731,7 +1731,7 @@ html body .login-page .login-mode-switch button.active { color: #ffffff !importa
    CART (/magic-poster-cart) -- two columns: items + delivery on the left,
    a sticky order summary with the Pay button on the right
    ===================================================================== */
-html .sh-theme .cart-page { max-width: 1120px; margin: 0 auto; padding: 8px 0 72px; }
+html .sh-theme .cart-page { max-width: calc(1120px * var(--wide, 1)); margin: 0 auto; padding: 8px 0 72px; }
 html .sh-theme .cart-page > .section-heading { text-align: left; font-size: clamp(2.4rem, 4.6vw, 4rem); letter-spacing: -0.045em; margin: 0 0 32px !important; }
 
 html .sh-theme .cart-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(300px, 0.75fr); gap: 24px; align-items: start; }
@@ -1842,7 +1842,7 @@ html .sh-theme .cart-pay:disabled { opacity: 0.45; filter: grayscale(0.4); curso
 html body.public-site-active .sh-theme .checkout-panel:has(.request-row-wrap),
 html body.public-site-active .sh-theme .checkout-panel:has(> .hint + .subtitle) {
   width: 100%;
-  max-width: 1120px !important;
+  max-width: calc(1120px * var(--wide, 1)) !important;
   margin: 40px auto 0 !important;
   padding: 36px 40px 28px;
   background: var(--au-kelp) !important;
@@ -2074,7 +2074,7 @@ body.public-site-active .au-portal button.secondary:not(#_a) {
    ABOUT US + WHAT IS HUNTSWORLD -- content pages in the Auros layout:
    centred hero, a two-column text split, feature rows, numbered steps, a CTA band
    ===================================================================== */
-html .sh-theme .au-page { max-width: 1280px; margin: 0 auto; padding: 24px 0 96px; }
+html .sh-theme .au-page { max-width: calc(1280px * var(--wide, 1)); margin: 0 auto; padding: 24px 0 96px; }
 
 /* hero */
 html .sh-theme .au-page-hero { text-align: center; max-width: 960px; margin: 0 auto 120px; padding-top: 48px; }
@@ -2147,7 +2147,7 @@ html .sh-theme .au-cta {
 }
 
 /* numbered steps (What is HuntsWorld) */
-html .sh-theme .au-steps { max-width: 1040px; margin: 0 auto; border-top: 1px solid var(--au-line); }
+html .sh-theme .au-steps { max-width: calc(1040px * var(--wide, 1)); margin: 0 auto; border-top: 1px solid var(--au-line); }
 html .sh-theme .au-step {
   display: grid;
   grid-template-columns: 190px minmax(0, 1fr);
