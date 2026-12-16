@@ -234,7 +234,11 @@ export default function MagicCamera3D() {
   }
 
   const compilePrewarmRef = useRef(null);
+  // Progress goes through a ref so the prewarm run (started with no callback)
+  // still reports to handleStart, which reuses that same in-flight promise.
+  const compileProgressRef = useRef(null);
   function getCompiledBuffer(targets, onProgress) {
+    if (onProgress) compileProgressRef.current = onProgress;
     const maxDim = targetDimFor(targets.length);
     const cacheKey = buildCacheKey([...targets.map((p) => p.imageUrl), `dim:${maxDim}`]);
     if (compilePrewarmRef.current?.key === cacheKey) {
@@ -243,7 +247,7 @@ export default function MagicCamera3D() {
     const promise = (async () => {
       const cached = await getCachedBuffer(cacheKey);
       if (cached) {
-        onProgress?.('Loading tracking data...');
+        compileProgressRef.current?.('Loading tracking data...');
         return { buffer: cached, targets };
       }
 
@@ -260,8 +264,9 @@ export default function MagicCamera3D() {
       });
       if (!targetImgs.length) throw new Error('Could not load the target image');
       const compiler = new Compiler();
+      compileProgressRef.current?.('Compiling tracking data... 0%');
       await compiler.compileImageTargets(targetImgs, (percent) => {
-        onProgress?.(`Compiling tracking data... ${Math.round(percent)}%`);
+        compileProgressRef.current?.(`Compiling tracking data... ${Math.round(percent)}%`);
       });
       const buffer = compiler.exportData();
       setCachedBuffer(cacheKey, buffer).catch(() => { });

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@sentry/node": "^11.23.0",
+    "@tensorflow/tfjs": "^4.22.0",
     "archiver": "^8.0.0",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
@@ -22,7 +23,9 @@
     "express-rate-limit": "^7.4.0",
     "india-pincode-lookup": "^1.0.3",
     "india-state-district": "^1.0.5",
+    "jpeg-js": "^0.4.4",
     "jsonwebtoken": "^9.0.2",
+    "mind-ar": "^1.2.5",
     "mongoose": "^8.6.0",
     "multer": "^2.2.0",
     "nanoid": "^3.3.7",
@@ -31,5 +34,8 @@
     "qrcode": "^1.5.3",
     "razorpay": "^2.9.4",
     "web-push": "^3.6.7"
+  },
+  "overrides": {
+    "canvas": "npm:noop2@^2.0.0"
   }
 }

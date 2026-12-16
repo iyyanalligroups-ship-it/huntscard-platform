@@ -4,6 +4,7 @@ import { api, getClientId, isLoggedIn } from '../api.js';
 import { Compiler } from 'mind-ar/src/image-target/compiler.js';
 import { Controller } from 'mind-ar/src/image-target/controller.js';
 import * as THREE from 'three';
+import { fetchServerMind, normalizeTargetUrl } from '../lib/serverMind.js';
 import { buildCacheKey, getCachedBuffer, setCachedBuffer } from '../lib/mindCache.js';
 import { PILL_ICONS } from '../lib/pillIcons.jsx';
 
@@ -487,7 +488,16 @@ export default function MagicCamera() {
   // Returns { buffer, targets } since a broken target (see the
   // allSettled note below) can shrink the target list actually compiled.
   const compilePrewarmRef = useRef(null); // { key, promise }
+  // Where compile progress text goes. The prewarm run starts before the user
+  // taps Start (with no callback), and handleStart then re-uses that same
+  // in-flight promise -- so a callback passed to handleStart's call was
+  // never invoked, and the screen sat on "Preparing the tracking targets..."
+  // for the whole compile (30s+ with a dozen targets) looking frozen. The
+  // running compile reports through this ref instead, so whoever is
+  // listening NOW (handleStart) gets every update.
+  const compileProgressRef = useRef(null);
   function getCompiledBuffer(targets, onProgress) {
+    if (onProgress) compileProgressRef.current = onProgress;
     // Cache key: stable fingerprint of every target's image URL, PLUS the
     // resolution each one would compile at. If the admin changes/
     // re-uploads an image the URL changes, the key changes, and the old
@@ -498,15 +508,28 @@ export default function MagicCamera() {
     // cached at the OLD resolution from IndexedDB (see mindCache.js),
     // since the image URLs themselves never changed.
     const maxDim = targetDimFor(targets.length);
-    const cacheKey = buildCacheKey([...targets.map((p) => p.imageUrl), `dim:${maxDim}`]);
+    const cacheKey = buildCacheKey([...targets.map((p) => normalizeTargetUrl(p.imageUrl)), `dim:${maxDim}`]);
     if (compilePrewarmRef.current?.key === cacheKey) {
       return compilePrewarmRef.current.promise;
     }
     const promise = (async () => {
       const cached = await getCachedBuffer(cacheKey);
       if (cached) {
-        onProgress?.('Loading tracking data...');
+        compileProgressRef.current?.('Loading tracking data...');
         return { buffer: cached, targets };
+      }
+
+      // Gallery mode: the server may already have built this exact target
+      // set's tracking file (see lib/serverMind.js) -- skip the minute-long
+      // in-browser compile. Anything off (not ready, list changed, network)
+      // returns null and we compile below exactly as before.
+      if (!clientId) {
+        compileProgressRef.current?.('Loading tracking data...');
+        const serverBuffer = await fetchServerMind(targets, maxDim);
+        if (serverBuffer) {
+          setCachedBuffer(cacheKey, serverBuffer).catch(() => { });
+          return { buffer: serverBuffer, targets };
+        }
       }
 
       // Cache miss -- full compile path.
@@ -529,8 +552,9 @@ export default function MagicCamera() {
       });
       if (!targetImgs.length) throw new Error('Could not load the target image');
       const compiler = new Compiler();
+      compileProgressRef.current?.('Compiling tracking data... 0%');
       await compiler.compileImageTargets(targetImgs, (percent) => {
-        onProgress?.(`Compiling tracking data... ${Math.round(percent)}%`);
+        compileProgressRef.current?.(`Compiling tracking data... ${Math.round(percent)}%`);
       });
       const buffer = compiler.exportData();
       // Save for next visit -- non-blocking, errors are logged but don't
@@ -611,6 +635,7 @@ export default function MagicCamera() {
           anchorGroup,
           postMatrix: new THREE.Matrix4(),
           videoEls: [],
+          pendingActivators: [], // lazy overlay loaders, run on this target's first find
           initialized: false,
           targetMatrix: new THREE.Matrix4(),
           stuckFrames: 0,
@@ -781,6 +806,7 @@ export default function MagicCamera() {
               foundFlags[targetIndex] = true;
               // Sound plays only for Special Edition cards (or Magic Art with overlays) while tracked
               const isSpecial = Boolean(target?.isSpecialEdition || target?.overlays);
+              entry.pendingActivators.splice(0).forEach((run) => run());
               entry.videoEls.forEach((v) => {
                 v.muted = !isSpecial;
                 if (isSpecial) {
@@ -862,20 +888,34 @@ export default function MagicCamera() {
           arVideo.crossOrigin = 'anonymous';
           arVideo.loop = true;
           arVideo.playsInline = true;
-          arVideo.src = overlay.videoUrl;
+          // Gallery mode can have a dozen+ targets (~75 MB of video). Starting
+          // every download at startup made the camera take a minute+ to get
+          // ready (they all fight for the same bandwidth/CPU), so each
+          // overlay only loads when ITS target is first found. A single
+          // scoped card (the common QR-scan case) still loads right away.
+          const lazyLoad = targets.length > 1;
+          arVideo.preload = lazyLoad ? 'none' : 'auto';
+          if (!lazyLoad) arVideo.src = overlay.videoUrl;
           arVideoEls.push(arVideo);
           entry.videoEls.push(arVideo); // unmuted/muted by onUpdate above as this target is found/lost
 
+          let arAudio = null;
           if (overlay.audioUrl) {
-            const arAudio = document.createElement('audio');
+            arAudio = document.createElement('audio');
             arAudio.crossOrigin = 'anonymous';
             arAudio.loop = true;
-            arAudio.src = overlay.audioUrl;
+            arAudio.preload = lazyLoad ? 'none' : 'auto';
+            if (!lazyLoad) arAudio.src = overlay.audioUrl;
             arVideoEls.push(arAudio);
             entry.videoEls.push(arAudio);
-            startArVideo(arAudio).catch((err) => console.warn('Could not start audio:', err));
           }
 
+          const activate = () => {
+          if (lazyLoad) {
+            arVideo.src = overlay.videoUrl;
+            if (arAudio) arAudio.src = overlay.audioUrl;
+          }
+          if (arAudio) startArVideo(arAudio).catch((err) => console.warn('Could not start audio:', err));
           startArVideo(arVideo)
             .then(() => {
               const geometry = new THREE.PlaneGeometry(planeWidth, planeHeight);
@@ -908,6 +948,9 @@ export default function MagicCamera() {
               entry.anchorGroup.add(mesh);
             })
             .catch((err) => setLoadError(`Could not play an overlay video: ${err.message}`));
+          };
+          if (lazyLoad) entry.pendingActivators.push(activate);
+          else activate();
         });
       });
       arVideoElsRef.current = arVideoEls;
