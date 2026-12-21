@@ -7,9 +7,23 @@
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "plugins": [
-      ["expo-camera", { "cameraPermission": "Magic Camera needs the camera to see the poster or card you point it at." }]
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Magic Camera needs the camera to see the poster or card you point it at."
+        }
+      ],
+      "expo-status-bar"
     ],
-    "ios": { "bundleIdentifier": "com.huntstag.magiccamera", "supportsTablet": true },
-    "android": { "package": "com.huntstag.magiccamera", "permissions": ["CAMERA"] }
+    "ios": {
+      "bundleIdentifier": "com.huntstag.magiccamera",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.huntstag.magiccamera",
+      "permissions": [
+        "CAMERA"
+      ]
+    }
   }
 }
