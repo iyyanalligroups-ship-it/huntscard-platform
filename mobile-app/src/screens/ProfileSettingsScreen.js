@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { api, resolveAssetUrl } from '../api/client.js';
@@ -6,14 +6,20 @@ import { Glyph } from '../components/Glyph.js';
 import DateTimeField from '../components/DateTimeField.js';
 import MediaUploader, { pickMedia } from '../components/MediaUploader.js';
 import { Avatar, Button, Card, Field, Loading, Message, Screen, SelectField, Tabs, Title } from '../components/ui.js';
+import ProfileAddressEditor from '../components/ProfileAddressEditor.js';
 import { colors } from '../theme/colors.js';
 
 const MAX_HIGHLIGHTS = 8;
+const MAX_HEADLINE = 120;
+const MAX_BIO = 300;
+const OTP_COOLDOWN = 45;
+const ADDRESS_FIELDS = ['addressMode', 'addressLine1', 'addressLine2', 'addressCountry', 'addressCountryCode', 'addressState', 'addressStateCode', 'addressDistrict', 'addressCity', 'addressPincode', 'googleMapsUrl'];
 
 const IDENTITY_FIELDS = [
   { key: 'fullName', label: 'Full name', required: true },
-  { key: 'jobTitle', label: 'Job title' },
-  { key: 'designation', label: 'Designation (optional)' },
+  { key: 'jobTitle', label: 'Company name' },
+  { key: 'designation', label: 'Occupation (optional)' },
+  { key: 'headline', label: 'Profile headline (optional)', maxLength: MAX_HEADLINE, placeholder: 'e.g. Helping businesses turn ideas into useful products' },
 ];
 const SECTION_FIELDS = {
   contact: [{ key: 'phone', label: 'Phone number', type: 'phone' }, { key: 'whatsapp', label: 'WhatsApp number', type: 'phone' }, { key: 'publicEmail', label: 'Public email', type: 'email' }],
@@ -21,7 +27,7 @@ const SECTION_FIELDS = {
   social: [{ key: 'instagramUrl', label: 'Instagram link', type: 'url' }, { key: 'twitterUrl', label: 'Twitter / X link', type: 'url' }],
   huntsworld: [{ key: 'huntsworldUrl', label: 'Huntsworld profile link', type: 'url' }],
 };
-const BASE_TABS = [{ key: 'bio', label: 'My Bio' }, { key: 'contact', label: 'Contact' }, { key: 'portfolio', label: 'Portfolio' }, { key: 'social', label: 'Social' }, { key: 'huntsworld', label: 'Huntsworld' }];
+const BASE_TABS = [{ key: 'bio', label: 'My Bio' }, { key: 'contact', label: 'Contact' }, { key: 'portfolio', label: 'Portfolio' }, { key: 'social', label: 'Social' }, { key: 'huntsworld', label: 'Huntsworld' }, { key: 'address', label: 'Address' }];
 
 // Fields that count toward the profile score -- the same list as the website, each with the tab it lives on.
 const SCORE_FIELDS = [
@@ -52,16 +58,37 @@ export default function ProfileSettingsScreen({ navigation }) {
   const [photoBusy, setPhotoBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [emailOtp, setEmailOtp] = useState('');
+  const [emailOtpSent, setEmailOtpSent] = useState(false);
+  const [emailOtpCooldown, setEmailOtpCooldown] = useState(0);
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [emailMsg, setEmailMsg] = useState('');
+  const [emailErr, setEmailErr] = useState('');
   const scrollRef = useRef(null);
   const anchors = useRef({}); // y of the photo card and of the identity/tabs card, for the score chips' jump
 
   const load = useCallback(async () => {
     try {
       const [data, attrs] = await Promise.all([api.getProfile(), api.getAttributeDefinitions().catch(() => [])]);
-      setProfile(data); setForm((current) => (Object.keys(current).length ? current : data)); setAttributes(attrs);
+      setProfile(data); setAttributes(attrs);
+      const legacy = data.customAttributes?.address || '';
+      const legacyUrl = /^https?:\/\//i.test(legacy);
+      const structured = Boolean(data.addressLine1 || data.addressLine2 || data.addressCity || data.addressState || data.addressPincode || data.googleMapsUrl);
+      setForm((current) => (Object.keys(current).length ? current : {
+        ...data,
+        addressMode: structured ? data.addressMode || (data.googleMapsUrl ? 'google' : 'manual') : legacyUrl ? 'google' : 'manual',
+        addressCountry: data.addressCountry || 'India', addressCountryCode: data.addressCountryCode || 'IN',
+        addressLine1: data.addressLine1 || (!legacyUrl ? legacy : ''), googleMapsUrl: data.googleMapsUrl || (legacyUrl ? legacy : ''),
+      }));
     } catch (err) { setError(err.message); } finally { setLoading(false); }
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  useEffect(() => {
+    if (emailOtpCooldown <= 0) return undefined;
+    const t = setTimeout(() => setEmailOtpCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [emailOtpCooldown]);
 
   const tabs = useMemo(() => {
     const baseKeys = new Set(BASE_TABS.map((t) => t.key));
@@ -72,6 +99,31 @@ export default function ProfileSettingsScreen({ navigation }) {
 
   const update = (key) => (value) => { setForm((f) => ({ ...f, [key]: value })); setSaved(false); };
   const updateCustom = (key) => (value) => { setForm((f) => ({ ...f, customAttributes: { ...(f.customAttributes || {}), [key]: value } })); setSaved(false); };
+
+  function changePublicEmail(value) {
+    update('publicEmail')(value.toLowerCase());
+    setEmailOtp(''); setEmailOtpSent(false); setEmailOtpCooldown(0); setEmailErr(''); setEmailMsg('');
+  }
+  async function sendEmailOtp() {
+    const email = (form.publicEmail || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setEmailErr('Enter a valid email address.');
+    setEmailErr(''); setEmailMsg(''); setEmailBusy(true);
+    try {
+      const result = await api.requestPublicEmailOtp(email);
+      if (result.verified) { setProfile((p) => ({ ...p, publicEmail: email, publicEmailVerified: true })); setEmailMsg('Email already verified.'); return; }
+      setEmailOtpSent(true); setEmailOtp(''); setEmailOtpCooldown(OTP_COOLDOWN); setEmailMsg(`Verification code sent to ${email}.`);
+    } catch (err) { setEmailErr(err.message); } finally { setEmailBusy(false); }
+  }
+  async function verifyEmailOtp() {
+    const email = (form.publicEmail || '').trim().toLowerCase();
+    if (!/^\d{6}$/.test(emailOtp)) return setEmailErr('Enter the 6-digit verification code.');
+    setEmailErr(''); setEmailBusy(true);
+    try {
+      const updated = await api.verifyPublicEmailOtp(email, emailOtp);
+      setProfile(updated); setForm((f) => ({ ...f, publicEmail: updated.publicEmail || email }));
+      setEmailOtpSent(false); setEmailOtp(''); setEmailOtpCooldown(0); setEmailMsg('Email verified successfully.');
+    } catch (err) { setEmailErr(err.message); } finally { setEmailBusy(false); }
+  }
 
   function addHighlight() {
     const clean = highlightInput.trim().replace(/^#/, '');
@@ -95,7 +147,8 @@ export default function ProfileSettingsScreen({ navigation }) {
     try {
       const updates = { bio: form.bio || '', highlights: form.highlights || [], gender: form.gender || '', dateOfBirth: form.dateOfBirth || '', customAttributes: form.customAttributes || {} };
       for (const { key } of IDENTITY_FIELDS) updates[key] = form[key] || '';
-      for (const fields of Object.values(SECTION_FIELDS)) for (const { key } of fields) updates[key] = form[key] || '';
+      for (const fields of Object.values(SECTION_FIELDS)) for (const { key } of fields) if (key !== 'publicEmail') updates[key] = form[key] || '';
+      for (const key of ADDRESS_FIELDS) updates[key] = form[key] || (key === 'addressCountry' ? 'India' : key === 'addressCountryCode' ? 'IN' : '');
       setProfile(await api.updateProfile(updates)); setSaved(true);
     } catch (err) { setError(err.message); } finally { setSaving(false); }
   }
@@ -126,6 +179,22 @@ export default function ProfileSettingsScreen({ navigation }) {
     const y = anchors.current[item.anchor];
     if (y != null) setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: true }), item.tab ? 60 : 0);
   }
+
+  const emailBlock = (key, label, type) => <View key={key} style={[{ gap: 8 }, incomplete.has(key) && incompleteStyle]}>
+    <View style={styles.scoreHead}>
+      <Text style={styles.cardTitle}>{label}</Text>
+      <Text style={[styles.hint, { fontWeight: '800', color: publicEmailVerified ? colors.holoCyan : colors.warning }]}>{publicEmailVerified ? '✓ Verified' : 'Unverified'}</Text>
+    </View>
+    <Field value={form[key] || ''} onChangeText={changePublicEmail} keyboardType={keyboardFor(type)} autoCapitalize="none" placeholder="name@example.com" />
+    <Button compact kind="secondary" disabled={publicEmailVerified || emailBusy || emailOtpCooldown > 0} style={{ alignSelf: 'flex-start' }}
+      title={publicEmailVerified ? 'Verified' : emailBusy && !emailOtpSent ? 'Sending…' : emailOtpCooldown > 0 ? `Resend in ${emailOtpCooldown}s` : emailOtpSent ? 'Resend OTP' : 'Send OTP'} onPress={sendEmailOtp} />
+    {emailOtpSent && !publicEmailVerified ? <>
+      <Field value={emailOtp} onChangeText={(v) => setEmailOtp(v.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" maxLength={6} placeholder="6-digit OTP" />
+      <Button compact title={emailBusy ? 'Verifying…' : 'Verify email'} disabled={emailBusy || emailOtp.length !== 6} onPress={verifyEmailOtp} style={{ alignSelf: 'flex-start' }} />
+    </> : null}
+    {emailErr ? <Text style={[styles.hint, { color: colors.danger }]}>{emailErr}</Text> : null}
+    {emailMsg && !emailErr ? <Text style={[styles.hint, { color: colors.holoCyan }]}>{emailMsg}</Text> : null}
+  </View>;
 
   const dob = form.dateOfBirth ? new Date(String(form.dateOfBirth).slice(0, 10) + 'T00:00:00') : null;
   const arBannerUrl = profile.arBannerUrl || profile.arVideoUrl;
@@ -171,7 +240,7 @@ export default function ProfileSettingsScreen({ navigation }) {
     </Card>
 
     <Card style={{ gap: 14 }} onLayout={(e) => { anchors.current.identity = e.nativeEvent.layout.y; }}>
-      {IDENTITY_FIELDS.map(({ key, label }) => <Field key={key} label={label} style={incomplete.has(key) ? incompleteStyle : undefined} value={form[key] || ''} onChangeText={update(key)} />)}
+      {IDENTITY_FIELDS.map(({ key, label, maxLength, placeholder }) => <Field key={key} label={label} maxLength={maxLength} placeholder={placeholder} style={incomplete.has(key) ? incompleteStyle : undefined} value={form[key] || ''} onChangeText={update(key)} hint={maxLength ? `${(form[key] || '').length}/${maxLength}` : undefined} />)}
 
       <Text style={styles.private}>Private details (for our records only — never shown on your public card)</Text>
       <SelectField label="Gender" value={form.gender || ''} onChange={update('gender')} options={[{ value: '', label: 'Prefer not to say' }, { value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }, { value: 'other', label: 'Other' }]} />
@@ -179,7 +248,7 @@ export default function ProfileSettingsScreen({ navigation }) {
 
       <Tabs tabs={tabsWithBadges} value={activeTab} onChange={setActiveTab} />
       {activeTab === 'bio' ? <>
-        <Field label="About (short bio)" style={incomplete.has('bio') ? incompleteStyle : undefined} multiline maxLength={280} value={form.bio || ''} onChangeText={update('bio')} hint={`${(form.bio || '').length}/280`} />
+        <Field label="About (short bio)" style={incomplete.has('bio') ? incompleteStyle : undefined} multiline maxLength={MAX_BIO} value={form.bio || ''} onChangeText={update('bio')} hint={`${(form.bio || '').length} / ${MAX_BIO}`} />
         <View style={{ gap: 8 }}>
           <Text style={styles.cardTitle}>Expertise & highlights</Text>
           <Text style={styles.hint}>Shown as #tags under your bio on your public card. Add up to {MAX_HIGHLIGHTS}.</Text>
@@ -190,8 +259,8 @@ export default function ProfileSettingsScreen({ navigation }) {
           </View>
           <Field placeholder={(form.highlights || []).length >= MAX_HIGHLIGHTS ? `Max ${MAX_HIGHLIGHTS} reached` : 'Add a highlight…'} editable={(form.highlights || []).length < MAX_HIGHLIGHTS} value={highlightInput} onChangeText={setHighlightInput} onSubmitEditing={addHighlight} returnKeyType="done" right={<Pressable hitSlop={8} onPress={addHighlight}><Glyph name="plus" size={18} color={colors.holoCyan} /></Pressable>} />
         </View>
-      </> : <>
-        {(SECTION_FIELDS[activeTab] || []).map(({ key, label, type }) => <Field key={key} label={label} style={incomplete.has(key) ? incompleteStyle : undefined} value={form[key] || ''} onChangeText={update(key)} keyboardType={keyboardFor(type)} autoCapitalize="none" />)}
+      </> : activeTab === 'address' ? <ProfileAddressEditor form={form} setForm={setForm} onEdit={() => setSaved(false)} /> : <>
+        {(SECTION_FIELDS[activeTab] || []).map(({ key, label, type }) => key === 'publicEmail' ? emailBlock(key, label, type) : <Field key={key} label={label} style={incomplete.has(key) ? incompleteStyle : undefined} value={form[key] || ''} onChangeText={update(key)} keyboardType={keyboardFor(type)} autoCapitalize="none" />)}
         {attributes.filter((attr) => attr.section === activeTab).map((attr) => <Field key={attr.key} label={attr.label} value={form.customAttributes?.[attr.key] || ''} onChangeText={updateCustom(attr.key)} keyboardType={keyboardFor(attr.fieldType === 'text' ? 'text' : attr.fieldType)} autoCapitalize={attr.fieldType === 'text' ? 'sentences' : 'none'} />)}
       </>}
 

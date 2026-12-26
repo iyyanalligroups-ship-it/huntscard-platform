@@ -46,31 +46,62 @@ export default function ProfileScreen({ navigation }) {
     return { key: a.key, text: a.label.slice(0, 2).toUpperCase(), label: `${a.label}: ${value}`, href };
   }).filter(Boolean), [attributes, profile]);
 
+  // Only a verified public email is shown (never the login email), same as the website.
+  const publicEmail = profile?.publicEmailVerified && profile?.publicEmail ? profile.publicEmail : '';
+  const highlightTags = Array.isArray(profile?.highlights) ? profile.highlights.filter(Boolean) : [];
+
+  // The address: manual address lines, or a Google Maps link -- the same rules as the website's profile page.
+  const address = useMemo(() => {
+    if (!profile) return null;
+    const parts = [profile.addressLine1, profile.addressLine2, profile.addressCity, profile.addressState].map((p) => p?.trim()).filter(Boolean);
+    const manual = parts.length ? [...parts, profile.addressCountry?.trim(), profile.addressPincode?.trim()].filter(Boolean).join(', ') : '';
+    const legacy = profile.customAttributes?.address || profile.customAttributes?.map || '';
+    const legacyIsUrl = /^https?:\/\//i.test(legacy);
+    const structured = Boolean(manual || profile.googleMapsUrl);
+    const usesGoogle = structured ? profile.addressMode === 'google' : legacyIsUrl;
+    const label = usesGoogle ? 'Google Maps location' : manual || (!legacyIsUrl ? legacy : '');
+    const href = usesGoogle ? profile.googleMapsUrl || legacy : label ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(label)}` : '';
+    return label ? { label, href } : null;
+  }, [profile]);
+
   const tabs = useMemo(() => {
     if (!profile) return [];
-    const contactRows = [profile.phone, profile.publicEmail || profile.loginEmail].filter(Boolean);
+    const contactRows = [profile.phone, publicEmail].filter(Boolean);
     const socialRows = [profile.instagramUrl, profile.twitterUrl, profile.whatsapp].filter(Boolean);
     const list = [];
-    if (profile.bio) list.push({ label: 'My Bio', key: 'bio' });
+    if (profile.bio || highlightTags.length) list.push({ label: 'My Bio', key: 'bio' });
     if (contactRows.length || customRowsFor('contact').length) list.push({ label: 'Contact', key: 'contact' });
     if (profile.portfolioUrl || customRowsFor('portfolio').length) list.push({ label: 'Portfolio', key: 'portfolio' });
     if (socialRows.length || customRowsFor('social').length) list.push({ label: 'Social', key: 'social' });
     if (profile.huntsworldUrl || customRowsFor('huntsworld').length) list.push({ label: 'Huntsworld', key: 'huntsworld' });
-    const builtin = new Set(['contact', 'portfolio', 'social', 'huntsworld']);
+    if (address || customRowsFor('address').length) list.push({ label: 'Address', key: 'address' });
+    const builtin = new Set(['contact', 'portfolio', 'social', 'huntsworld', 'address']);
     for (const section of new Set(attributes.map((a) => a.section))) {
       if (builtin.has(section) || !customRowsFor(section).length) continue;
       list.push({ label: attributes.find((a) => a.section === section)?.sectionLabel || section, key: section });
     }
     if (!list.length) list.push({ label: 'Info', key: 'empty' });
     return list;
-  }, [profile, attributes, customRowsFor]);
+  }, [profile, attributes, customRowsFor, address, publicEmail, highlightTags.length]);
 
   if (loading) return <Screen><Loading /></Screen>;
   if (error && !profile) return <Screen><Message>{error}</Message></Screen>;
 
   const currentKey = tabs.find((t) => t.key === tab)?.key || tabs[0]?.key;
-  const checks = [profile.fullName, profile.jobTitle, profile.photoUrl, profile.bannerUrl, profile.bio, profile.phone, profile.publicEmail || profile.loginEmail, profile.portfolioUrl, profile.whatsapp, profile.instagramUrl || profile.twitterUrl];
-  const done = checks.filter(Boolean).length;
+  const checks = [
+    { label: 'Full name', ok: Boolean(profile.fullName?.trim()) },
+    { label: 'Company name', ok: Boolean(profile.jobTitle?.trim()) },
+    { label: 'Profile photo', ok: Boolean(profile.photoUrl) },
+    { label: 'Cover banner', ok: Boolean(profile.bannerUrl) },
+    { label: 'Short bio', ok: Boolean(profile.bio?.trim()) },
+    { label: 'Phone number', ok: Boolean(profile.phone?.trim()) },
+    { label: 'Verified public email', ok: Boolean(profile.publicEmailVerified && profile.publicEmail?.trim()) },
+    { label: 'Portfolio link', ok: Boolean(profile.portfolioUrl?.trim()) },
+    { label: 'WhatsApp number', ok: Boolean(profile.whatsapp?.trim()) },
+    { label: 'Instagram or X link', ok: Boolean((profile.instagramUrl || profile.twitterUrl)?.trim()) },
+  ];
+  const missing = checks.filter((c) => !c.ok);
+  const done = checks.length - missing.length;
   const completion = Math.round((done / checks.length) * 100);
 
   async function copyLink() {
@@ -82,6 +113,11 @@ export default function ProfileScreen({ navigation }) {
   return <Screen refreshing={false} onRefresh={load}>
     <Title eyebrow="Digital identity" subtitle="Preview exactly what people see when they tap or scan your card.">Your HuntsTAG profile</Title>
 
+    <View style={styles.sectionHead}>
+      <View style={{ flex: 1 }}><Text style={styles.h2}>Live card preview</Text><Text style={styles.dim}>Your public profile updates when you save changes.</Text></View>
+      <Pressable onPress={() => navigation.navigate('Card', { clientId: profile.clientId })} hitSlop={8}><Text style={styles.link}>Open public page ↗</Text></Pressable>
+    </View>
+
     <Card style={styles.preview}>
       <View style={styles.cover}>
         {profile.bannerUrl && !bannerFailed ? <SafeImage source={{ uri: resolveAssetUrl(profile.bannerUrl) }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setBannerFailed(true)} />
@@ -91,7 +127,8 @@ export default function ProfileScreen({ navigation }) {
       <View style={styles.head}>
         <Text style={styles.name}>{profile.fullName}</Text>
         <Text style={styles.clientId}>{profile.clientId}</Text>
-        <Text style={styles.job}>{profile.jobTitle || ' '}</Text>
+        <Text style={styles.job}>{[profile.designation, profile.jobTitle].filter(Boolean).join(' · ') || ' '}</Text>
+        {profile.headline ? <Text style={styles.headline}>{profile.headline}</Text> : null}
         {profile.clientId ? <Image source={{ uri: publicUrl(`/api/public/qr/${profile.clientId}`) }} style={styles.qr} /> : null}
         <View style={styles.actions}>
           <Button compact icon="arrowUpRight" title="View live page" onPress={() => navigation.navigate('Card', { clientId: profile.clientId })} style={styles.flex} />
@@ -101,10 +138,16 @@ export default function ProfileScreen({ navigation }) {
       </View>
       <Tabs tabs={tabs} value={currentKey} onChange={setTab} style={{ marginHorizontal: 14 }} />
       <View style={styles.panel}>
-        {currentKey === 'bio' ? <Text style={styles.bio}>{profile.bio}</Text> : null}
+        {currentKey === 'bio' ? <>
+          {profile.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
+          {highlightTags.length ? <>
+            <Text style={styles.sectionLabel}>Expertise &amp; Highlights</Text>
+            <View style={styles.tags}>{highlightTags.map((tag) => <Text key={tag} style={styles.tag}>#{tag}</Text>)}</View>
+          </> : null}
+        </> : null}
         {currentKey === 'contact' ? <>
           {profile.phone ? <InfoRow icon="phone" label={profile.phone} href={`tel:${profile.phone}`} onCopy={copyable(profile.phone)} /> : null}
-          {(profile.publicEmail || profile.loginEmail) ? <InfoRow icon="mail" label={profile.publicEmail || profile.loginEmail} href={`mailto:${profile.publicEmail || profile.loginEmail}`} /> : null}
+          {publicEmail ? <InfoRow icon="mail" label={publicEmail} href={`mailto:${publicEmail}`} /> : null}
           {customRowsFor('contact').map((row) => <InfoRow key={row.key} {...row} />)}
         </> : null}
         {currentKey === 'portfolio' ? <>
@@ -124,7 +167,11 @@ export default function ProfileScreen({ navigation }) {
           </View> : null}
           {customRowsFor('huntsworld').map((row) => <InfoRow key={row.key} {...row} />)}
         </> : null}
-        {currentKey && !['bio', 'contact', 'portfolio', 'social', 'huntsworld', 'empty'].includes(currentKey) ? customRowsFor(currentKey).map((row) => <InfoRow key={row.key} {...row} />) : null}
+        {currentKey === 'address' ? <>
+          {address ? <InfoRow icon="pin" label={address.label} href={address.href} /> : null}
+          {customRowsFor('address').map((row) => <InfoRow key={row.key} {...row} />)}
+        </> : null}
+        {currentKey && !['bio', 'contact', 'portfolio', 'social', 'huntsworld', 'address', 'empty'].includes(currentKey) ? customRowsFor(currentKey).map((row) => <InfoRow key={row.key} {...row} />) : null}
         {currentKey === 'empty' ? <Text style={styles.dim}>No additional details added yet.</Text> : null}
       </View>
     </Card>
@@ -134,13 +181,20 @@ export default function ProfileScreen({ navigation }) {
       <Text style={styles.dim}>{done} of {checks.length} essentials added</Text>
       <View style={styles.bar}><View style={[styles.barFill, { width: `${completion}%` }]} /></View>
       <Text style={styles.pct}>{completion}%</Text>
+      <Text style={styles.readyTitle}>{completion === 100 ? 'Profile complete' : 'Keep building your profile'}</Text>
       <Text style={styles.dim}>{completion === 100 ? 'Everything important is ready to share.' : 'Add more details to make every tap more useful.'}</Text>
+      {missing.length ? <View style={styles.missing}>
+        <Text style={styles.readyTitle}>Missing for 100%</Text>
+        {missing.map((m) => <Text key={m.label} style={styles.missingItem}>•  {m.label}</Text>)}
+        <Button compact icon="arrowUpRight" title="Complete profile" onPress={() => navigation.navigate('Profile Settings')} style={{ alignSelf: 'flex-start', marginTop: 4 }} />
+      </View> : null}
     </Card>
 
     <Card style={{ gap: 8 }}>
       <Text style={styles.h2}>Card identity</Text>
       <InfoRow icon="user" label={`Name: ${profile.fullName || 'Not added'}`} />
-      <InfoRow icon="building" label={`Role: ${profile.jobTitle || 'Not added'}`} />
+      <InfoRow icon="building" label={`Company: ${profile.jobTitle || 'Not added'}`} />
+      <InfoRow icon="building" label={`Occupation: ${profile.designation || 'Not added'}`} />
       <InfoRow icon="globe" label={`Client ID: ${profile.clientId}`} />
     </Card>
 
@@ -160,6 +214,14 @@ export default function ProfileScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  headline: { color: colors.textDim, textAlign: 'center', fontSize: 13, lineHeight: 19 },
+  sectionLabel: { color: colors.textDim, fontSize: 11, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase', marginTop: 8 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tag: { color: colors.holoCyan, backgroundColor: 'rgba(21,101,255,0.08)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, overflow: 'hidden', fontSize: 12.5, fontWeight: '700' },
+  readyTitle: { color: colors.text, fontWeight: '800', fontSize: 14 },
+  missing: { gap: 4, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.panelBorder },
+  missingItem: { color: colors.textDim, fontSize: 13 },
   preview: { padding: 0, overflow: 'hidden', gap: 14, paddingBottom: 14 },
   cover: { height: 130, backgroundColor: '#0e1a2b', marginBottom: 44 },
   bannerEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6 },

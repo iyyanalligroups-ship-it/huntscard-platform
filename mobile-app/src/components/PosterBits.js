@@ -27,7 +27,7 @@ export function LikeButton({ piece, navigation, floating = false }) {
     style={[styles.like, floating && styles.likeFloating, like.liked && styles.likeOn]}
   >
     <Glyph name="heart" size={16} color={like.liked ? '#e0245e' : '#444'} fill={like.liked ? '#e0245e' : 'none'} />
-    <Text style={[styles.likeText, like.liked && { color: '#e0245e' }]}>{like.count}</Text>
+    {like.count > 0 ? <Text style={[styles.likeText, like.liked && { color: '#e0245e' }]}>{like.count}</Text> : null}
   </Pressable>;
 }
 
