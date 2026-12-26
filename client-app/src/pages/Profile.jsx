@@ -111,9 +111,6 @@ export default function Profile() {
   const [bannerUploading, setBannerUploading] = useState(false);
   const [bannerSaved, setBannerSaved] = useState(false);
   const [bannerPreviewUrl, setBannerPreviewUrl] = useState(null);
-  const [logoUploading, setLogoUploading] = useState(false);
-  const [logoSaved, setLogoSaved] = useState(false);
-  const [logoPreviewUrl, setLogoPreviewUrl] = useState(null);
   const [arBannerUploading, setArBannerUploading] = useState(false);
   const [arBannerSaved, setArBannerSaved] = useState(false);
   const [arBannerPreviewUrl, setArBannerPreviewUrl] = useState(null);
@@ -180,7 +177,6 @@ export default function Profile() {
   const [pincodeLookupStatus, setPincodeLookupStatus] = useState('');
   const fileInputRef = useRef(null);
   const bannerInputRef = useRef(null);
-  const logoInputRef = useRef(null);
   const arBannerInputRef = useRef(null);
   const arModelInputRef = useRef(null);
 
@@ -279,11 +275,6 @@ export default function Profile() {
     }
     return [...BASE_TABS, ...customByKey.values()];
   }, [attributes]);
-
-  // AR-flagged attributes (AttributeDefinition.arComponent) -- rendered
-  // below as extra link inputs, values read/written via the same
-  // customAttributes map every other custom field already uses.
-  const arComponents = useMemo(() => attributes.filter((a) => a.arComponent), [attributes]);
 
   useEffect(() => {
     api
@@ -504,41 +495,6 @@ export default function Profile() {
     }
   }
 
-  async function handleLogoChange(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setLogoPreviewUrl(URL.createObjectURL(file));
-    setError('');
-    setLogoSaved(false);
-    setLogoUploading(true);
-    try {
-      const updated = await api.uploadLogo(file);
-      setProfile(updated);
-      setLogoSaved(true);
-    } catch (err) {
-      setError(err.message);
-      setLogoPreviewUrl(null); // upload failed -- drop the preview so it doesn't look saved when it isn't
-    } finally {
-      setLogoUploading(false);
-      if (logoInputRef.current) logoInputRef.current.value = '';
-    }
-  }
-
-  async function handleLogoRemove() {
-    setError('');
-    setLogoSaved(false);
-    setLogoUploading(true);
-    try {
-      const updated = await api.removeLogo();
-      setProfile(updated);
-      setLogoPreviewUrl(null);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLogoUploading(false);
-    }
-  }
-
   async function handleArBannerChange(e) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -643,7 +599,6 @@ export default function Profile() {
 
   const displayPhoto = previewUrl || profile?.photoUrl;
   const displayBanner = bannerPreviewUrl || profile?.bannerUrl;
-  const displayLogo = logoPreviewUrl || profile?.logoUrl;
   const publicEmailIsVerified = Boolean(
     profile?.publicEmailVerified &&
       (form.publicEmail || '').trim().toLowerCase() === (profile.publicEmail || '').trim().toLowerCase(),
@@ -764,62 +719,6 @@ export default function Profile() {
         {bannerSaved && !bannerUploading && (
           <p className="hint" style={{ margin: '4px 0 0', color: 'var(--holo-cyan)' }}>
             Banner saved.
-          </p>
-        )}
-      </div>
-
-      {/* --- logo: for print production, admin downloads this from the
-          Clients page to send to the physical card printer --- */}
-      <div className="card" style={{ marginBottom: 16 }}>
-        <label style={{ marginBottom: 8 }}>Logo (optional, for printing on your card)</label>
-        <div
-          className="banner-preview"
-          style={{ opacity: logoUploading ? 0.5 : 1 }}
-        >
-          {displayLogo ? (
-            <Zoom>
-              <img src={displayLogo} alt="" style={{ objectFit: 'contain' }} />
-            </Zoom>
-          ) : (
-            <span className="banner-placeholder">No logo yet</span>
-          )}
-        </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 4 }}>
-          <input
-            ref={logoInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={handleLogoChange}
-            style={{ display: 'none' }}
-            id="logoInput"
-            disabled={logoUploading}
-          />
-          <label
-            htmlFor="logoInput"
-            className="secondary"
-            style={{ display: 'inline-block', width: 'auto', cursor: logoUploading ? 'default' : 'pointer', opacity: logoUploading ? 0.6 : 1 }}
-          >
-            {logoUploading ? 'Working…' : displayLogo ? 'Change logo' : 'Choose logo'}
-          </label>
-          {displayLogo && !logoUploading && (
-            <button
-              type="button"
-              className="secondary"
-              style={{ width: 'auto' }}
-              onClick={handleLogoRemove}
-            >
-              Remove
-            </button>
-          )}
-        </div>
-        <p className="hint" style={{ margin: '8px 0 0' }}>
-          {logoUploading
-            ? 'Saving your logo now…'
-            : "JPEG, PNG, or WEBP. Max 5MB. We'll print this on your physical card as uploaded."}
-        </p>
-        {logoSaved && !logoUploading && (
-          <p className="hint" style={{ margin: '4px 0 0', color: 'var(--holo-cyan)' }}>
-            Logo saved.
           </p>
         )}
       </div>
@@ -977,33 +876,6 @@ export default function Profile() {
           </p>
         )}
       </div>
-      )}
-
-      {/* AR-flagged attributes (AttributeDefinition.arComponent) -- e.g.
-          "Map" (a Google Maps link). Gated the same way the banner/3D
-          model above are, since these are AR Layout elements too. */}
-      {profile?.arEnabled && arComponents.length > 0 && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <label style={{ marginBottom: 8 }}>AR links</label>
-          <p className="hint" style={{ margin: '0 0 10px' }}>
-            Fill any of these in and they show up as their own draggable block in HuntsAR World -- position
-            them from the AR Layout page.
-          </p>
-          <div className="field-grid">
-            {arComponents.map((c) => (
-              <div className="field" key={c.key}>
-                <label htmlFor={`ar-component-${c.key}`}>{c.label}</label>
-                <input
-                  id={`ar-component-${c.key}`}
-                  type="url"
-                  placeholder="https://…"
-                  value={form.customAttributes?.[c.key] || ''}
-                  onChange={(e) => updateCustomAttribute(c.key, e.target.value)}
-                />
-              </div>
-            ))}
-          </div>
-        </div>
       )}
 
       <div className="card" style={{ marginBottom: 16 }}>

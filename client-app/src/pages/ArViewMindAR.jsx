@@ -8,6 +8,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { VIDEO_BASE_FRACTION, MODEL_IMAGE_BASE_FRACTION, cardAspectFor } from '../lib/arProjection.js';
 import { buildArTargetImageEl } from '../lib/arTargetImage.js';
+import { arLinkValue } from '../lib/arLink.js';
+import { ThemedPill, ThemedSocial } from '../components/ThemedArPill.jsx';
+import { isIconTheme, themeOf } from '../lib/magicThemes.js';
 
 // Real, public-facing alternative to ArView.jsx's QR-corner (POSIT)
 // tracking -- tracks the whole card design (banner + QR composited
@@ -516,7 +519,11 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
     obj.rotation.set(THREE.MathUtils.degToRad(rotX ?? 0), THREE.MathUtils.degToRad(rotY ?? 0), THREE.MathUtils.degToRad(rotZ ?? 0));
   }
 
-  function pillContent(el, iconUrl) {
+  const buttonTheme = themeOf(layout?.buttonTheme);
+  const iconTheme = isIconTheme(buttonTheme);
+
+  function pillContent(el, iconUrl, kind, href) {
+    if (iconTheme) return <ThemedPill theme={buttonTheme} kind={kind || el.key} label={el.label} href={href} scale={1.4} />;
     return (
       <div
         style={
@@ -583,12 +590,12 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
             const key = s.id.slice('custom:'.length);
             const def = arComponents.find((c) => c.key === key);
             if (!def) return null;
-            const href = profile?.customAttributes?.[key];
+            const href = arLinkValue(profile, key);
             // No value filled in for this admin-defined AR link -- don't
             // show a dead pill for it.
             if (!href) return null;
             const el = { label: def.label || key, color: '#22d3ee' };
-            const content = pillContent(el, icons?.[key]);
+            const content = pillContent(el, icons?.[key], 'custom', href);
             return (
               <div key={s.id} style={style}>
                 {href ? (
@@ -614,7 +621,9 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
 
           return (
             <div key={s.id} style={style}>
-              {isSocial ? (
+              {isSocial && iconTheme ? (
+                <ThemedSocial theme={buttonTheme} socialLinks={socialLinks} scale={1.4} />
+              ) : isSocial ? (
                 <div style={{ position: 'relative' }}>
                   <button onClick={() => setSocialMenuOpen((v) => !v)} disabled={!socialLinks.length} style={{ display: 'block', width: 'auto', padding: 0, border: 'none', background: 'transparent' }}>
                     {content}

@@ -222,6 +222,11 @@ const ClientSchema = new mongoose.Schema(
     // Simple counters -- increment these in the public profile / vcard
     // routes later if you want tap/scan analytics.
     tapCount: { type: Number, default: 0 },
+    // The same opens split by how the page was reached (utils/tapSource.js). Added later, so they start at 0 and
+    // can be lower than tapCount for older accounts: tapCount is the all-time total.
+    tapNfc: { type: Number, default: 0 }, // tapping the physical card / another phone (Zing)
+    tapQr: { type: Number, default: 0 }, // scanning a QR code
+    tapLink: { type: Number, default: 0 }, // opening the profile link
 
     // Client-controlled "pause" -- distinct from `blocked` above (admin-
     // only, blocks login, explicitly leaves the public page working). ON

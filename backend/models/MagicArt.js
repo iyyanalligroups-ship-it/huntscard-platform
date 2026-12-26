@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { packFieldsDefinition } = require('../utils/packInfo');
 
 // One positioned video clip on top of a Magic Art pack's base image --
 // same shape/convention as StreetArt.js's overlay clips (a pack can need
@@ -72,6 +73,8 @@ const magicArtSchema = new mongoose.Schema(
     // Magic Art pack use it too.
     modelUrl: { type: String, trim: true, default: null },
     modelType: { type: String, enum: ['glb', 'fbx', null], default: null },
+    // Single poster or a set of several -- see utils/packInfo.js.
+    ...packFieldsDefinition,
     updatedBy: { type: String, trim: true },
   },
   { timestamps: true }

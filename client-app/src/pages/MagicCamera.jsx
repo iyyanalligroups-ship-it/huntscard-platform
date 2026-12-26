@@ -1,3 +1,5 @@
+import { isIconTheme, pillClass, themeOf } from '../lib/magicThemes.js';
+import { PillFace, pillVars, socialPlatformKey } from '../lib/brandIcons.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, getClientId, isLoggedIn } from '../api.js';
@@ -7,6 +9,7 @@ import * as THREE from 'three';
 import { fetchServerMind, normalizeTargetUrl } from '../lib/serverMind.js';
 import { buildCacheKey, getCachedBuffer, setCachedBuffer } from '../lib/mindCache.js';
 import { PILL_ICONS } from '../lib/pillIcons.jsx';
+import { arLinkValue } from '../lib/arLink.js';
 
 // Magic Camera -- scans every ACTIVE admin-uploaded Magic Art pack AND
 // every ACTIVE Magic Business Card at once (see backend/models/MagicArt.js
@@ -235,6 +238,8 @@ export default function MagicCamera() {
   const [cards, setCards] = useState(null); // MagicBusinessCard[] | null while loading -- unscoped mode only
   const [streetArt, setStreetArt] = useState(null); // StreetArt[] | null while loading -- unscoped mode only
   const [scopedCard, setScopedCard] = useState(undefined); // this client's own card object | null (none active) | undefined (still loading) -- scoped mode only
+  const buttonTheme = themeOf(scopedCard?.buttonTheme); // the look this card's owner picked for the floating buttons
+  const iconTheme = isIconTheme(buttonTheme);
   const [profile, setProfile] = useState(null); // this client's own contact/social info -- scoped mode only, feeds the pill bar below
   const [magicComponentDefs, setMagicComponentDefs] = useState([]); // admin-defined custom components (AttributeDefinition.magicComponent) -- scoped mode only
   const [socialMenuOpen, setSocialMenuOpen] = useState(false);
@@ -447,7 +452,7 @@ export default function MagicCamera() {
     // main AR Layout system's own arComponents: only shows once the
     // client has actually filled in a value for it.
     const customPills = magicComponentDefs
-      .filter((def) => profile?.customAttributes?.[def.key])
+      .filter((def) => arLinkValue(profile, def.key))
       .map((def) => ({
         id: `custom:${def.key}`,
         local: toLocal(scopedCard?.magicElements?.[def.key]),
@@ -1170,8 +1175,8 @@ export default function MagicCamera() {
           if (s.id === 'contact' && contactHref) {
             return (
               <div key={s.id} style={style}>
-                <a href={contactHref} className="magic-pill-btn" style={rotStyle}>
-                  {PILL_ICONS.contact}Call
+                <a href={contactHref} className={pillClass(buttonTheme)} style={{ ...rotStyle, ...pillVars('contact') }} title="Call">
+                  <PillFace kind="contact" label="Call" classic={!iconTheme} />
                 </a>
               </div>
             );
@@ -1179,9 +1184,22 @@ export default function MagicCamera() {
           if (s.id === 'portfolio' && portfolioHref) {
             return (
               <div key={s.id} style={style}>
-                <a href={portfolioHref} target="_blank" rel="noopener noreferrer" className="magic-pill-btn" style={rotStyle}>
-                  {PILL_ICONS.portfolio}Portfolio
+                <a href={portfolioHref} target="_blank" rel="noopener noreferrer" className={pillClass(buttonTheme)} style={{ ...rotStyle, ...pillVars('portfolio') }} title="Portfolio">
+                  <PillFace kind="portfolio" label="Portfolio" classic={!iconTheme} />
                 </a>
+              </div>
+            );
+          }
+          if (s.id === 'social' && socialLinks.length > 0 && iconTheme) {
+            return (
+              <div key={s.id} style={{ ...style, textAlign: 'center' }}>
+                <div className="magic-pill-group">
+                  {socialLinks.map((soc) => (
+                    <a key={soc.key} href={soc.href} target="_blank" rel="noopener noreferrer" className={pillClass(buttonTheme)} style={{ ...rotStyle, ...pillVars(socialPlatformKey(soc.key)) }} title={soc.label}>
+                      <PillFace kind={socialPlatformKey(soc.key)} label={soc.label} />
+                    </a>
+                  ))}
+                </div>
               </div>
             );
           }
@@ -1213,8 +1231,8 @@ export default function MagicCamera() {
           if (s.id === 'huntsworld' && huntsworldHref) {
             return (
               <div key={s.id} style={style}>
-                <a href={huntsworldHref} target="_blank" rel="noopener noreferrer" className="magic-pill-btn" style={rotStyle}>
-                  {PILL_ICONS.huntsworld}Huntsworld
+                <a href={huntsworldHref} target="_blank" rel="noopener noreferrer" className={pillClass(buttonTheme)} style={{ ...rotStyle, ...pillVars('huntsworld') }} title="Huntsworld">
+                  <PillFace kind="huntsworld" label="Huntsworld" classic={!iconTheme} />
                 </a>
               </div>
             );
@@ -1222,12 +1240,12 @@ export default function MagicCamera() {
           if (s.id.startsWith('custom:')) {
             const key = s.id.slice('custom:'.length);
             const def = magicComponentDefs.find((c) => c.key === key);
-            const href = profile?.customAttributes?.[key];
+            const href = arLinkValue(profile, key);
             if (!def || !href) return null;
             return (
               <div key={s.id} style={style}>
-                <a href={href} target="_blank" rel="noopener noreferrer" className="magic-pill-btn" style={rotStyle}>
-                  {PILL_ICONS.custom}{def.label}
+                <a href={href} target="_blank" rel="noopener noreferrer" className={pillClass(buttonTheme)} style={{ ...rotStyle, ...pillVars('custom', href) }} title={def.label}>
+                  <PillFace kind="custom" label={def.label} href={href} classic={!iconTheme} />
                 </a>
               </div>
             );

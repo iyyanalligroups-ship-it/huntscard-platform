@@ -8,6 +8,7 @@ import NotificationBell from './NotificationBell.jsx';
 import Footer from './Footer.jsx';
 import WhatsAppButton from './WhatsAppButton.jsx';
 import PublicMotion from './PublicMotion.jsx';
+import TopRibbon from './TopRibbon.jsx';
 
 export default function PublicLayout() {
   const loggedIn = isLoggedIn();
@@ -106,6 +107,7 @@ export default function PublicLayout() {
 
   return (
     <div className="app-shell sh-theme">
+      <TopRibbon />
       <PublicMotion />
       <header
         className={`top-nav${homeTheme === 'orange' ? ' theme-orange' : homeTheme === 'cyber' ? ' theme-cyber' : ''}${scrolled ? ' is-scrolled' : ''}`}

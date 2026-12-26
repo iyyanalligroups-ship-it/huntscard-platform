@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { ThemedPill, ThemedSocial } from '../components/ThemedArPill.jsx';
+import { isIconTheme, themeOf } from '../lib/magicThemes.js';
+import { arLinkValue } from '../lib/arLink.js';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
@@ -125,6 +128,8 @@ const ELEMENTS = [
 ];
 
 export default function ArScanPreview({ profile, layout, arComponents = [], editable = false, onDragPosition }) {
+  const buttonTheme = themeOf(layout?.buttonTheme);
+  const iconTheme = isIconTheme(buttonTheme);
   const wrapRef = useRef(null);
   const canvasRef = useRef(null);
   const threeRef = useRef(null); // { renderer, scene, camera, controls, modelGroup, videoGroup, cardMesh, qrMesh }
@@ -136,6 +141,9 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
   const [size, setSize] = useState({ w: 320, h: 400 });
   const [icons, setIcons] = useState({});
   const [dragging, setDragging] = useState(null); // key of whatever's being dragged, or null
+  // Clicking (not dragging) the social icon opens the same little menu the real scan shows: one row per link.
+  const [socialMenuOpen, setSocialMenuOpen] = useState(false);
+  const pressRef = useRef(null); // where the current press started, to tell a click from a drag
   // Bumped on every OrbitControls 'change' event -- doesn't get read
   // anywhere itself, its only job is forcing a re-render so the DOM
   // overlay pills (see projectWorldPoint below) recompute their screen
@@ -379,16 +387,26 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
     e.preventDefault();
     e.stopPropagation(); // don't also let this gesture orbit the camera
     e.currentTarget.setPointerCapture(e.pointerId);
+    pressRef.current = { key, x: e.clientX, y: e.clientY, moved: false };
     setDragging(key);
   }
   function handleDragMove(e) {
     if (!dragging) return;
+    const press = pressRef.current;
+    if (press && !press.moved && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 4) {
+      press.moved = true;
+      setSocialMenuOpen(false); // a real drag closes the menu
+    }
+    if (press && !press.moved) return; // still just a press -- do not nudge the icon
     const point = screenToLocalPoint(e.clientX, e.clientY);
     if (!point) return;
     const pos = fromLocalOffset(point.x, point.y, qrPos, cardAspect);
     onDragPosition?.(dragging, { x: clampPercent(Math.round(pos.x)), y: clampPercent(Math.round(pos.y)) });
   }
   function handleDragEnd() {
+    const press = pressRef.current;
+    pressRef.current = null;
+    if (press && !press.moved && press.key === 'social') setSocialMenuOpen((open) => !open);
     setDragging(null);
   }
   const dragHandlers = (key) => ({
@@ -707,6 +725,16 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
   const videoProj = hasVideoContent
     ? projectWorldPoint(...toLocalOffset(videoPos, qrPos, cardAspect), heightToLocalZ(videoPos.z, cardAspect))
     : null;
+  // Same list as the real scan (ArView.jsx): Instagram, Twitter / X, WhatsApp; with none of those set, the registration phone as WhatsApp.
+  const socialLinks = [
+    profile?.instagramUrl && { key: 'instagram', label: 'Instagram', href: profile.instagramUrl },
+    profile?.twitterUrl && { key: 'twitter', label: 'Twitter / X', href: profile.twitterUrl },
+    profile?.whatsapp && { key: 'whatsapp', label: 'WhatsApp', href: `https://wa.me/${profile.whatsapp.replace(/\D/g, '')}` },
+  ].filter(Boolean);
+  if (socialLinks.length === 0 && profile?.phone) {
+    socialLinks.push({ key: 'whatsapp', label: 'WhatsApp', href: `https://wa.me/${profile.phone.replace(/\D/g, '')}` });
+  }
+
   return (
     <div
       ref={wrapRef}
@@ -739,7 +767,7 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
         // only show once the client has actually filled that field in.
         if (el.key === 'video') return null;
         if (el.key === 'contact' && !profile?.phone && !profile?.publicEmail) return null;
-        if (el.key === 'social' && !profile?.instagramUrl && !profile?.twitterUrl && !profile?.whatsapp) return null;
+        if (el.key === 'social' && socialLinks.length === 0) return null;
         if (el.key === 'portfolio' && !profile?.portfolioUrl) return null;
         if (el.key === 'huntsworld' && !profile?.huntsworldUrl) return null;
         const pos = layout[el.key] || { x: 50, y: 50 };
@@ -747,8 +775,8 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
         if (!proj) return null;
         const iconUrl = icons?.[el.key];
         return (
+          <Fragment key={el.key}>
           <div
-            key={el.key}
             {...(editable ? dragHandlers(el.key) : {})}
             style={{
               position: 'absolute',
@@ -760,6 +788,11 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
               zIndex: dragging === el.key ? 10 : 1,
             }}
           >
+            {iconTheme ? (
+              el.key === 'social'
+                ? <ThemedSocial theme={buttonTheme} socialLinks={socialLinks} link={false} />
+                : <ThemedPill theme={buttonTheme} kind={el.key} label={el.label} />
+            ) : (
             <div
               style={
                 iconUrl
@@ -801,7 +834,39 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
                 el.label
               )}
             </div>
+            )}
           </div>
+          {el.key === 'social' && socialMenuOpen && !dragging && !iconTheme && (
+            <div
+              onPointerDown={(e) => e.stopPropagation()}
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                transform: `translate3d(${proj.x}px, ${proj.y + 30}px, 0) translate(-50%, 0)`,
+                background: '#171717',
+                borderRadius: 10,
+                overflow: 'hidden',
+                boxShadow: '0 6px 20px rgba(0,0,0,0.5)',
+                minWidth: 140,
+                zIndex: 12,
+              }}
+            >
+              {socialLinks.map((l) => (
+                <a
+                  key={l.key}
+                  href={l.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setSocialMenuOpen(false)}
+                  style={{ display: 'block', padding: '10px 14px', color: '#fff', fontSize: 12, fontWeight: 600, textDecoration: 'none', whiteSpace: 'nowrap' }}
+                >
+                  {l.label}
+                </a>
+              ))}
+            </div>
+          )}
+          </Fragment>
         );
       })}
 
@@ -816,7 +881,7 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
         // an admin-defined AR link the client never filled in shouldn't
         // show up here (or in the real scan, see ArView.jsx/
         // ArViewMindAR.jsx) at all.
-        if (!profile?.customAttributes?.[c.key]) return null;
+        if (!arLinkValue(profile, c.key)) return null;
         const pos = layout[c.key] || { x: 50, y: 50 };
         const proj = projectWorldPoint(...toLocalOffset(pos, qrPos, cardAspect));
         if (!proj) return null;
@@ -835,6 +900,9 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
               zIndex: dragging === c.key ? 10 : 1,
             }}
           >
+            {iconTheme ? (
+              <ThemedPill theme={buttonTheme} kind="custom" label={c.label} href={arLinkValue(profile, c.key)} />
+            ) : (
             <div
               style={
                 iconUrl
@@ -873,6 +941,7 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
                 c.label
               )}
             </div>
+            )}
           </div>
         );
       })}

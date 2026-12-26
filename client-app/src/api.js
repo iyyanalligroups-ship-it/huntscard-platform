@@ -123,6 +123,18 @@ if (typeof window !== 'undefined') {
   check();
 }
 
+// Dev only (npm run dev): see the '/live-uploads' proxy in vite.config.js. Walks a JSON response and
+// rewrites live-server media URLs so they load on localhost. Does nothing in a production build.
+const LIVE_UPLOADS = 'https://api.huntstag.com/uploads/';
+function devMediaUrls(value) {
+  if (typeof value === 'string') return value.startsWith(LIVE_UPLOADS) ? `/live-uploads/${value.slice(LIVE_UPLOADS.length)}` : value;
+  if (Array.isArray(value)) return value.map(devMediaUrls);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, devMediaUrls(v)]));
+  }
+  return value;
+}
+
 async function request(path, { method = 'GET', body, auth = true, retried = false } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (auth) {
@@ -164,7 +176,7 @@ async function request(path, { method = 'GET', body, auth = true, retried = fals
     }
     throw new Error(data.error || `Request failed (${res.status})`);
   }
-  return data;
+  return import.meta.env.DEV && typeof window !== 'undefined' && window.location.hostname === 'localhost' ? devMediaUrls(data) : data;
 }
 
 // Shared response handling for the multipart upload functions below (they
@@ -261,8 +273,11 @@ export const api = {
   // cardNumber is optional -- present when the physical card's own URL
   // included ?card=N (see models/Card.js), so this specific card can be
   // individually paused; absent for cards encoded before that existed.
-  getPublicProfile: (clientId, cardNumber) =>
-    request(`/api/public/profile/${clientId}${cardNumber ? `?card=${cardNumber}` : ''}`, { auth: false }).then(cleanProfileLinks),
+  // src (optional): how the page was reached -- 'nfc' | 'qr' | 'link' -- for the dashboard's tap breakdown (backend utils/tapSource.js).
+  getPublicProfile: (clientId, cardNumber, src) => {
+    const q = [cardNumber ? `card=${encodeURIComponent(cardNumber)}` : '', src ? `src=${encodeURIComponent(src)}` : ''].filter(Boolean).join('&');
+    return request(`/api/public/profile/${clientId}${q ? `?${q}` : ''}`, { auth: false }).then(cleanProfileLinks);
+  },
   // The client's saved AR element positions -- unauthenticated, feeds
   // the live camera AR view (pages/ArView.jsx) the same way
   // getMyArLayout feeds the dashboard editor.
@@ -290,6 +305,18 @@ export const api = {
   // page anywhere -- unlike getPublicMagicArt above, nothing ever renders
   // this list for browsing, it exists purely to feed the scanner.
   getPublicStreetArt: () => request('/api/public/street-art', { auth: false }),
+  // The Street Art pieces that are for sale on the Magic Poster page --
+  // active, complete and priced. Same field shape as getPublicMagicArt.
+  getPublicStreetArtShop: () => request('/api/public/street-art/shop', { auth: false }),
+  // Admin-editable text for the poster detail page + the GST % (see backend utils/magicPosterPage.js).
+  // Counts a poster page open ('view') or an Add to cart press ('cart') for the automatic badges. Never blocks or fails the page.
+  trackPosterEvent: (pieceId, type) =>
+    request('/api/public/poster-events', { method: 'POST', body: { pieceId, type }, auth: false }).catch(() => {}),
+  // Sent with the login token when there is one, so a heart follows the account (and shows in the dashboard).
+  getLikedPosters: (visitorId) => request(`/api/public/poster-likes?visitorId=${encodeURIComponent(visitorId || '')}`),
+  setPosterLike: (pieceId, visitorId, liked) =>
+    request('/api/public/poster-likes', { method: 'POST', body: { pieceId, visitorId, liked } }),
+  getMagicPosterPage: () => request('/api/public/magic-poster-page', { auth: false }),
   // Which homepage design to render (see HomeSwitch.jsx) -- toggled from
   // the admin app's topbar switch.
   // Header, homepage and footer all ask for this on load: share one request while it is in flight.
@@ -321,6 +348,9 @@ export const api = {
   // main AR Layout system's positions (see that route's own comment).
   saveMyMagicCardComponentPosition: (key, x, y, z, rotation, cardNumber) =>
     request('/api/profile/magic-card/component-position', { method: 'POST', body: { key, x, y, z, rotation, cardNumber } }),
+  // Which look the floating buttons use on this card (one of lib/magicThemes.js's ids).
+  saveMyMagicButtonTheme: (theme, cardNumber) =>
+    request('/api/profile/magic-card/button-theme', { method: 'POST', body: { theme, cardNumber } }),
   activateMyMagicCard: (cardNumber) => request('/api/profile/magic-card/activate', { method: 'POST', body: { cardNumber } }),
   deactivateMyMagicCard: (cardNumber) => request('/api/profile/magic-card/deactivate', { method: 'POST', body: { cardNumber } }),
   uploadMyMagicCardVideo: async (file, crop, cardNumber) => {
@@ -709,6 +739,7 @@ export const api = {
   // account, an SMS invite otherwise. See pages/Appointments.jsx.
   sendAppointmentRequest: (contactId, note, proposedAt) =>
     request('/api/profile/appointments', { method: 'POST', body: { contactId, note, proposedAt } }),
+  getTapHistory: (query) => request('/api/profile/tap-history?' + query),
   getReceivedAppointments: () => request('/api/profile/appointments/received'),
   getSentAppointments: () => request('/api/profile/appointments/sent'),
   respondToAppointment: (id, status) => request(`/api/profile/appointments/${id}`, { method: 'PATCH', body: { status } }),

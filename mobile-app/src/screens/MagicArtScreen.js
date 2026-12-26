@@ -1,24 +1,32 @@
 import { useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { api, publicUrl, resolveAssetUrl } from '../api/client.js';
 import { useCart } from '../cart/CartContext.js';
 import { TapToPlayMedia } from '../components/Media.js';
-import { Button, Card, Empty, Loading, Message, Screen, Sheet, Stepper, Title } from '../components/ui.js';
+import { Button, Card, Empty, Loading, Message, Screen, Sheet, Stepper, Tabs, Title } from '../components/ui.js';
+import { Badges, LikeButton } from '../components/PosterBits.js';
 import { colors } from '../theme/colors.js';
 
 export function MagicArtGallery({ navigation, embedded = false }) {
   const cart = useCart();
-  const [pieces, setPieces] = useState(null);
+  const [kind, setKind] = useState('magic'); // 'magic' | 'street'
+  const [lists, setLists] = useState({ magic: null, street: null });
   const [error, setError] = useState('');
   const [qrTarget, setQrTarget] = useState(null);
   const [qty, setQty] = useState({});
   const [addedId, setAddedId] = useState('');
 
-  useEffect(() => { api.getPublicMagicArt().then((list) => setPieces((Array.isArray(list) ? list : []).filter((p) => p.active))).catch((err) => setError(err.message)); }, []);
+  useEffect(() => {
+    const keep = (list, k) => (Array.isArray(list) ? list : []).filter((p) => p.active).map((p) => ({ ...p, kind: k }));
+    api.getPublicMagicArt().then((list) => setLists((l) => ({ ...l, magic: keep(list, 'magic') }))).catch((err) => setError(err.message));
+    api.getPublicStreetArtShop().then((list) => setLists((l) => ({ ...l, street: keep(list, 'street') }))).catch(() => setLists((l) => ({ ...l, street: [] })));
+  }, []);
+  const pieces = lists[kind];
 
   const getQty = (id) => qty[id] || 1;
   function add(piece) {
     cart.addItem(piece, getQty(piece._id));
+    api.trackPosterEvent(piece._id, 'cart');
     setAddedId(piece._id);
     setTimeout(() => setAddedId((id) => (id === piece._id ? '' : id)), 1500);
   }
@@ -29,19 +37,25 @@ export function MagicArtGallery({ navigation, embedded = false }) {
       {cart.totalCount > 0 ? <Button compact kind="secondary" icon="cart" title={`Cart (${cart.totalCount}) · ₹${cart.totalAmount}`} onPress={() => navigation.navigate('Magic Poster Cart')} style={{ alignSelf: 'flex-start' }} /> : null}
       <Button compact icon="magic" title="Open Magic Camera" onPress={() => navigation.navigate('Magic Camera')} style={{ alignSelf: 'flex-start' }} />
     </View>
+    <Tabs value={kind} onChange={setKind} tabs={[{ key: 'magic', label: 'Magic Poster' }, { key: 'street', label: 'Street Art' }]} />
     <Message>{error}</Message>
     {!pieces && !error ? <Loading /> : null}
-    {pieces && pieces.length === 0 ? <Empty>Nothing here yet — check back soon.</Empty> : null}
+    {pieces && pieces.length === 0 ? <Empty>{kind === 'street' ? 'No Street Art for sale yet — check back soon.' : 'Nothing here yet — check back soon.'}</Empty> : null}
     {pieces?.map((piece, i) => (
       <Card key={piece._id} style={{ gap: 10 }}>
-        <TapToPlayMedia imageUrl={piece.imageUrl} videoUrl={piece.overlays?.[0]?.videoUrl} style={{ aspectRatio: piece.imageWidth && piece.imageHeight ? piece.imageWidth / piece.imageHeight : 1 }} />
+        <View>
+          <TapToPlayMedia imageUrl={piece.imageUrl} videoUrl={piece.overlays?.[0]?.videoUrl} style={{ aspectRatio: piece.imageWidth && piece.imageHeight ? piece.imageWidth / piece.imageHeight : 1 }} />
+          <LikeButton piece={piece} navigation={navigation} floating />
+        </View>
+        <Badges piece={piece} />
         <View style={styles.sizeRow}>
           <Text style={styles.sizeBadge}>{piece.imageWidth && piece.imageHeight && piece.imageWidth > piece.imageHeight ? 'HORIZONTAL' : 'VERTICAL'}</Text>
           <Text style={styles.sizeText}>A4 · {piece.imageWidth && piece.imageHeight && piece.imageWidth > piece.imageHeight ? '297 × 210' : '210 × 297'} mm</Text>
         </View>
-        <Text style={styles.name}>{piece.name || `Art ${i + 1}`}</Text>
+        <Pressable onPress={() => navigation.navigate('Poster Detail', { id: piece._id, kind: piece.kind })}><Text style={styles.name}>{piece.name || `${kind === 'street' ? 'Street Art' : 'Art'} ${i + 1}`}</Text></Pressable>
         <Button compact kind="ghost" icon="magic" title="Open Magic Camera →" onPress={() => setQrTarget(piece)} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} />
         {piece.description ? <Text style={styles.desc}>{piece.description}</Text> : null}
+        <Button compact kind="ghost" icon="arrowRight" title="View details" onPress={() => navigation.navigate('Poster Detail', { id: piece._id, kind: piece.kind })} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} />
         {piece.chargeAmount ? <View style={styles.buy}>
           <Text style={styles.price}>₹{piece.chargeAmount}{piece.discountPriceAmount > 0 && piece.priceAmount > piece.discountPriceAmount ? <Text style={styles.strike}>  ₹{piece.priceAmount}</Text> : null}</Text>
           <Stepper value={getQty(piece._id)} min={1} onChange={(value) => setQty((q) => ({ ...q, [piece._id]: value }))} />

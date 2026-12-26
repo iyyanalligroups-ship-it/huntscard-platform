@@ -1,3 +1,6 @@
+import { ThemedPill, ThemedSocial } from '../components/ThemedArPill.jsx';
+import { isIconTheme, themeOf } from '../lib/magicThemes.js';
+import { arLinkValue } from '../lib/arLink.js';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import jsQR from 'jsqr';
@@ -202,6 +205,8 @@ export default function ArView({ clientId, cardNumber }) {
 
   const [profile, setProfile] = useState(null);
   const [layout, setLayout] = useState(null);
+  const buttonTheme = themeOf(layout?.buttonTheme);
+  const iconTheme = isIconTheme(buttonTheme);
   const [icons, setIcons] = useState(null); // admin-managed logo per attribute -- see ArIcon model. {} once loaded if none set.
   const [arComponents, setArComponents] = useState([]); // admin-defined extra AR Layout panel elements, see ArComponentDefinition
   const [loadError, setLoadError] = useState('');
@@ -865,7 +870,8 @@ export default function ArView({ clientId, cardNumber }) {
               el.label
             );
 
-            const content = (
+            const themedContent = iconTheme ? <ThemedPill theme={buttonTheme} kind={el.key} label={el.label} scale={1.5} /> : null;
+            const content = themedContent || (
               <div
                 style={
                   iconUrl
@@ -918,7 +924,9 @@ export default function ArView({ clientId, cardNumber }) {
                   willChange: 'transform',
                 }}
               >
-                {isSocial ? (
+                {isSocial && iconTheme ? (
+                  <ThemedSocial theme={buttonTheme} socialLinks={socialLinks} scale={1.5} />
+                ) : isSocial ? (
                   <div style={{ position: 'relative' }}>
                     <button
                       onClick={() => setSocialMenuOpen((v) => !v)}
@@ -991,7 +999,7 @@ export default function ArView({ clientId, cardNumber }) {
             const proj = projectLocalPoint(pose, focalPxRef.current, canvas.width / 2, canvas.height / 2, local);
             if (!proj) return null;
             const iconUrl = icons?.[c.key];
-            const href = profile?.customAttributes?.[c.key] || undefined;
+            const href = arLinkValue(profile, c.key) || undefined;
             // Same "no value, no pill" rule as the built-in ELEMENTS loop
             // above -- an admin-defined AR link the client never filled in
             // shouldn't show up in the scan at all.
@@ -1003,7 +1011,7 @@ export default function ArView({ clientId, cardNumber }) {
               c.label
             );
 
-            const content = (
+            const content = iconTheme ? <ThemedPill theme={buttonTheme} kind="custom" label={c.label} href={href} scale={1.5} /> : (
               <div
                 style={
                   iconUrl

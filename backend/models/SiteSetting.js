@@ -36,6 +36,29 @@ const siteSettingSchema = new mongoose.Schema(
       iosVersion: { type: String, trim: true },
       iosBundleId: { type: String, trim: true },
     },
+    // The moving ribbon above the public header -- see utils/topRibbon.js. items undefined = built-in lines.
+    topRibbon: {
+      enabled: { type: Boolean, default: true },
+      speed: { type: String, enum: ['slow', 'normal', 'fast'], default: 'normal' },
+      items: { type: [String], default: undefined },
+    },
+    // Text on the Magic Poster / Street Art detail page -- see utils/magicPosterPage.js. Empty = built-in text.
+    magicPosterPage: {
+      packaging: { en: String, hi: String },
+      shipping: { en: String, hi: String },
+      descriptionSingle: { en: String, hi: String },
+      descriptionSet: { en: String, hi: String },
+      colourNote: { en: String, hi: String },
+      deliveryNote: { en: String, hi: String },
+      quantityLabel: { en: String, hi: String },
+      // undefined until the admin saves a list; then the saved list (possibly empty) replaces the built-in bullets
+      bullets: { type: [new mongoose.Schema({ en: String, hi: String }, { _id: false })], default: undefined },
+      // the questions and answers at the bottom of the page; undefined until saved, then replaces the built-in list
+      faqs: {
+        type: [new mongoose.Schema({ q: { en: String, hi: String }, a: { en: String, hi: String } }, { _id: false })],
+        default: undefined,
+      },
+    },
     updatedBy: { type: String, trim: true },
   },
   { timestamps: true }

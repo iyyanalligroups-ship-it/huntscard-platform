@@ -4,6 +4,7 @@ import * as Haptics from 'expo-haptics';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { Header, getHeaderTitle } from '@react-navigation/elements';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, WEB_URL } from '../api/client.js';
 import { useAuth } from '../auth/AuthContext.js';
@@ -13,10 +14,12 @@ import { Button, IconButton, Sheet } from '../components/ui.js';
 import { timeAgo } from '../lib/format.js';
 import SupportTicketsScreen from '../screens/SupportTicketsScreen.js';
 import SplashOverlay from '../components/SplashOverlay.js';
+import TopRibbon, { RIBBON_BG, useTopRibbon } from '../components/TopRibbon.js';
 import { colors } from '../theme/colors.js';
 import { navigationRef } from './navigationRef.js';
 import { recordScreen } from '../lib/activityTracker.js';
 import MyActivityScreen from '../screens/MyActivityScreen.js';
+import ZingConfigureScreen from '../screens/ZingConfigureScreen.js';
 import LoginScreen from '../screens/LoginScreen.js';
 import RegisterScreen from '../screens/RegisterScreen.js';
 import ForgotPasswordScreen from '../screens/ForgotPasswordScreen.js';
@@ -28,6 +31,9 @@ import { AboutScreen, FaqScreen, HuntsworldScreen } from '../screens/InfoScreens
 import { PrivacyPolicyScreen, TermsScreen } from '../screens/LegalScreens.js';
 import MagicArtScreen from '../screens/MagicArtScreen.js';
 import MagicPosterCartScreen from '../screens/MagicPosterCartScreen.js';
+import PosterDetailScreen from '../screens/PosterDetailScreen.js';
+import LikedPostersScreen from '../screens/LikedPostersScreen.js';
+import TapHistoryScreen from '../screens/TapHistoryScreen.js';
 import ShopScreen from '../screens/ShopScreen.js';
 import ChatScreen from '../screens/ChatScreen.js';
 import DashboardScreen from '../screens/DashboardScreen.js';
@@ -119,6 +125,17 @@ function HeaderRight({ member, navigation }) {
   </View>;
 }
 
+// The tab screens' header with the moving ribbon above it. The ribbon sits under the status bar (its colour fills the
+// notch area); when the admin switches it off the header goes back to using the normal status-bar space.
+function RibbonHeader({ options, route, layout }) {
+  const insets = useSafeAreaInsets();
+  const { lines, speed } = useTopRibbon();
+  return <View>
+    {lines ? <View style={{ backgroundColor: RIBBON_BG, paddingTop: insets.top }}><TopRibbon lines={lines} speed={speed} /></View> : null}
+    <Header {...options} layout={layout} title={getHeaderTitle(options, route.name)} headerStatusBarHeight={lines ? 0 : undefined} />
+  </View>;
+}
+
 // Bottom tabs: the five places people use most. Everything else is one tap away in "Menu",
 // which lists the same links as the website's dashboard sidebar.
 function makeTabs(member) {
@@ -128,6 +145,7 @@ function makeTabs(member) {
       initialRouteName={member ? 'Dashboard' : 'Home'}
       screenListeners={{ tabPress: () => { Haptics.selectionAsync().catch(() => {}); } }}
       screenOptions={({ navigation, route }) => ({
+        header: (props) => <RibbonHeader options={props.options} route={props.route} layout={props.layout} />,
         headerStyle: { backgroundColor: colors.panel },
         headerShadowVisible: false,
         headerTitleStyle: { fontWeight: '800', fontSize: 17 },
@@ -167,6 +185,7 @@ const memberPages = <>
   <Stack.Screen name="Appointment Requests" component={AppointmentsScreen} />
   <Stack.Screen name="Profile" component={ProfileScreen} />
   <Stack.Screen name="Profile Settings" component={ProfileSettingsScreen} />
+  <Stack.Screen name="Zing Configure" component={ZingConfigureScreen} />
   <Stack.Screen name="Contacts" component={ContactsScreen} />
   <Stack.Screen name="AR Layout" component={ArLayoutScreen} />
   <Stack.Screen name="Magic Business Card" component={MagicBusinessCardScreen} />
@@ -181,6 +200,9 @@ const memberPages = <>
 
 const sharedPages = <>
   <Stack.Screen name="Magic Poster Cart" component={MagicPosterCartScreen} options={{ title: 'Cart' }} />
+  <Stack.Screen name="Poster Detail" component={PosterDetailScreen} options={{ title: 'Poster' }} />
+  <Stack.Screen name="Tap History" component={TapHistoryScreen} options={{ title: 'Tap history' }} />
+  <Stack.Screen name="Liked Posters" component={LikedPostersScreen} options={{ title: 'Liked posters' }} />
   <Stack.Screen name="Catalog" component={CatalogScreen} />
   <Stack.Screen name="About Us" component={AboutScreen} />
   <Stack.Screen name="What is HuntsWorld?" component={HuntsworldScreen} />

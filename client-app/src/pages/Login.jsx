@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   AtSign,
@@ -26,6 +26,10 @@ export default function Login() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  // Where the visitor was heading when the site asked them to log in (see RequireAuth in App.jsx). Only a
+  // path on this site is accepted, never a full address.
+  const requested = useLocation().state?.from;
+  const returnTo = typeof requested === 'string' && requested.startsWith('/') && !requested.startsWith('//') ? requested : null;
 
   // OTP mode state
   const [otpSent, setOtpSent] = useState(false);
@@ -41,7 +45,7 @@ export default function Login() {
   function onSession(res) {
     setSession({ token: res.token, clientId: res.clientId });
     trackEvent('login', { method: 'password_or_otp' });
-    navigate(res.mustChangePassword ? '/change-password' : '/');
+    navigate(res.mustChangePassword ? '/change-password' : returnTo || '/');
   }
 
   async function handlePasswordSubmit(e) {
@@ -154,6 +158,7 @@ export default function Login() {
               </button>
             </div>
 
+            {returnTo && !error && <div className="login-error" role="status" style={{ background: 'rgba(21,101,255,0.08)', color: '#0d47a1', border: '1px solid rgba(21,101,255,0.25)', padding: '12px 14px', margin: '0 0 14px', fontSize: 14, fontWeight: 600, lineHeight: 1.4 }}>Please log in first to continue.</div>}
             {error && <div className="error-banner login-error">{error}</div>}
 
             {mode === 'password' && (

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, API_URL } from '../api.js';
+import { SITE } from '../siteConfig.js';
 import DeviceProtectionCard from '../components/DeviceProtectionCard.jsx';
 import NotificationBell from '../components/NotificationBell.jsx';
 import ThemedSelect from '../components/ThemedSelect.jsx';
@@ -58,6 +59,15 @@ function orderStage(p, orders) {
   return 0;
 }
 
+// A KPI tile; tiles with a `to` are links (the Card taps tile opens the tap history page).
+function Wrap({ k, children }) {
+  return k.to ? (
+    <Link to={k.to} className="kpi-card kpi-link">{children}</Link>
+  ) : (
+    <div className="kpi-card">{children}</div>
+  );
+}
+
 export default function DashboardHome() {
   const [profile, setProfile] = useState(null);
   const [orders, setOrders] = useState([]); // this client's card/upgrade requests, newest data for Order progress
@@ -87,7 +97,6 @@ export default function DashboardHome() {
   const toastTimeoutRef = useRef(null);
   const [zingState, setZingState] = useState('idle'); // idle | busy | success | fail
   const zingTimeoutRef = useRef(null);
-  const zingFileRef = useRef(null); // pre-fetched vCard File, ready before the button is ever clicked
   const miniCardRef = useRef(null); // hero card preview -- mutated directly in the tilt handlers below instead of via React state, so the transform updates every mousemove without a re-render each frame
 
   // Cursor-follow tilt for the hero card preview -- rotates toward
@@ -222,35 +231,11 @@ export default function DashboardHome() {
     const interval = setInterval(() => {
       api
         .getProfile()
-        .then((fresh) => setProfile((prev) => (prev ? { ...prev, tapCount: fresh.tapCount } : fresh)))
+        .then((fresh) => setProfile((prev) => (prev ? { ...prev, tapCount: fresh.tapCount, tapNfc: fresh.tapNfc, tapQr: fresh.tapQr, tapLink: fresh.tapLink } : fresh)))
         .catch(() => {});
     }, TAP_COUNT_POLL_MS);
     return () => clearInterval(interval);
   }, []);
-
-  // Pre-fetch the vCard as soon as we know who this client is, instead of
-  // fetching it inside handleZing -- navigator.share() must be called
-  // synchronously off the click for browsers to still consider it a
-  // trusted user gesture; an `await fetch(...)` in front of it is enough
-  // for some browsers to drop that and throw (this was the actual "Zing
-  // button turns red" bug, not a share-sheet/permissions problem).
-  useEffect(() => {
-    if (!profile?.clientId) return;
-    let cancelled = false;
-    fetch(`${API_URL}/api/public/vcard/${profile.clientId}`)
-      .then((res) => (res.ok ? res.blob() : null))
-      .then((blob) => {
-        if (cancelled || !blob) return;
-        const file = new File([blob], `${profile.fullName || 'contact'}.vcf`, { type: 'text/vcard' });
-        zingFileRef.current = navigator.canShare?.({ files: [file] }) ? file : null;
-      })
-      .catch(() => {
-        /* Zing still works via the url/clipboard fallback below without a file */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [profile?.clientId, profile?.fullName]);
 
   function showToast(msg, duration = 2600) {
     setToast(msg);
@@ -258,40 +243,51 @@ export default function DashboardHome() {
     toastTimeoutRef.current = setTimeout(() => setToast(''), duration);
   }
 
-  // Zing: share this client's own contact card without needing their
-  // physical NFC card present. A website can't make the phone act as an
-  // NFC tag for another phone to tap (that needs native Host Card
-  // Emulation, Android-only), so this uses the OS share sheet instead --
-  // the nearest no-card, one-tap equivalent that works on any phone.
-  // Prefers sharing the actual vCard file so the recipient's share sheet
-  // can offer "Add to Contacts" directly; falls back to sharing the
-  // profile link, then to a copied link on desktop browsers.
-  // Flashes the round Zing button green (success) or red (fail) for a
-  // couple seconds so tapping it gives visible confirmation the contact
-  // actually went out, then resets back to its normal state.
+  // Zing: share this client's profile LINK (https://huntstag.com/c/<clientId>) through the phone's share sheet, with a
+  // copied link as the fallback on desktop browsers. It never shares the .vcf file. Flashes the round Zing button green
+  // (success) or red (fail) for a couple of seconds, then resets.
   function markZing(state) {
     setZingState(state);
     clearTimeout(zingTimeoutRef.current);
     zingTimeoutRef.current = setTimeout(() => setZingState('idle'), 2500);
   }
 
+  // Copies text to the clipboard. The modern clipboard API only exists on https:// and localhost, so on a plain http://
+  // address (for example the PC's local-network address while testing) it falls back to a hidden text box and the
+  // old copy command. Returns true when something was really copied.
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard?.writeText && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch { /* fall through to the old way */ }
+    const box = document.createElement('textarea');
+    box.value = text;
+    box.setAttribute('readonly', '');
+    box.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+    document.body.appendChild(box);
+    box.select();
+    box.setSelectionRange(0, text.length);
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    document.body.removeChild(box);
+    return ok;
+  }
+
   async function handleZing() {
     if (!profile?.clientId || zingState === 'busy') return;
     setZingState('busy');
-    const shareUrl = `${window.location.origin}/c/${profile.clientId}`;
+    const shareUrl = `${SITE.siteUrl || window.location.origin}/c/${profile.clientId}`;
     const shareTitle = `${profile.fullName} — HuntsTAG`;
-    // Already fetched (see the useEffect above) -- nothing async runs
-    // between the click and navigator.share() below.
-    const file = zingFileRef.current;
-
     try {
-      if (file) {
-        await navigator.share({ files: [file], title: shareTitle });
-      } else if (navigator.share) {
+      if (navigator.share) {
         await navigator.share({ title: shareTitle, url: shareUrl });
-      } else {
-        await navigator.clipboard.writeText(shareUrl);
+      } else if (await copyText(shareUrl)) {
         showToast('Link copied — send it to share your contact');
+      } else {
+        // Nothing could be copied: show the link so it can be copied by hand.
+        showToast(`Copy this link: ${shareUrl}`, 9000);
       }
       markZing('success');
     } catch (err) {
@@ -384,7 +380,9 @@ export default function DashboardHome() {
     {
       label: 'Card taps',
       value: profile?.tapCount ?? 0,
-      sub: 'Times your card was opened',
+      // Every way the page was opened is in the total; the line below splits the newer ones by how.
+      to: '/dashboard/tap-history',
+      sub: `Card ${profile?.tapNfc ?? 0} · QR ${profile?.tapQr ?? 0} · Link ${profile?.tapLink ?? 0}`,
       tone: 'cyan',
       icon: (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.6"/></svg>
@@ -597,7 +595,7 @@ export default function DashboardHome() {
       {/* KPI row -- every number here is real (taps, plan, order, completeness) */}
       <section className="kpi-grid">
         {kpis.map((k) => (
-          <div className="kpi-card" key={k.label}>
+          <Wrap key={k.label} k={k}>
             <span className={`kpi-chip ${k.tone}`}>{k.icon}</span>
             <div className="kpi-value">{k.value}</div>
             <div className="kpi-label">
@@ -607,7 +605,8 @@ export default function DashboardHome() {
               )}
             </div>
             <div className="kpi-sub">{k.sub}</div>
-          </div>
+            {k.to && <div className="kpi-more">View history →</div>}
+          </Wrap>
         ))}
       </section>
 

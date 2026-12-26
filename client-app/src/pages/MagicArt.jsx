@@ -1,75 +1,105 @@
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Check, Minus, Plus, ShoppingCart, Sparkles, X } from 'lucide-react';
-import { api, API_URL } from '../api.js';
+import { Check, Heart, ShoppingCart } from 'lucide-react';
+import { api } from '../api.js';
 import { useCart } from '../cart.jsx';
-import MagicHoverPreview from '../components/MagicHoverPreview.jsx';
+import { usePosterLike } from '../posterLikes.js';
+import { cardBadges, packBadge, pieceName } from '../magicPoster.js';
 
-// Fixed target (no dynamic input), rendered server-side by
-// backend/routes/public.js's GET /qr/magic-camera -- just a QR for
-// /magic-camera, same idea as a real Artivive "Scan the image with the
-// Artivive App" popup, but scanning it lands straight on our own public
-// Magic Camera page (no app install needed) instead of an app-store link.
-const MAGIC_CAMERA_QR_URL = `${API_URL}/api/public/qr/magic-camera`;
+// Public display of the admin's Magic Art packs (backend/models/MagicArt.js)
+// and, below them, the Street Art pieces that are for sale (StreetArt.js).
+// A visitor prints or shows a piece on a screen and points the Magic Camera
+// page at it (App.jsx/MagicCamera.jsx, no login needed there either).
+// Both lists use the same tile (PosterShopCard): square picture, centred
+// title, price and a one-tap Add to cart. Clicking the picture or title opens
+// that piece's own page (MagicPosterDetail.jsx) with the video preview, what
+// is in the pack, how to scan it and the buy button.
 
-// Public display of the admin's Magic Art packs (see
-// backend/models/MagicArt.js) -- what a visitor prints or displays on a
-// screen and points a phone camera at, using the now-public Magic Camera
-// page (see App.jsx/MagicCamera.jsx, no login needed there either). One
-// admin can manage several packs now (an "Add Art" gallery), so this
-// shows a grid. Each card explains itself (name, an "AR" badge, a Magic
-// Camera link, description, and a fixed "how to scan" explainer) rather
-// than just being a bare thumbnail. Hovering the thumbnail
-// (MagicHoverPreview.jsx) plays the actual AR video positioned exactly as
-// it will be when scanned, so a visitor can see the effect before ever
-// touching their phone. Clicking the thumbnail (or the "Open Magic
-// Camera" link) opens a popup with that piece's image + a QR code to
-// Magic Camera -- modeled on the real Artivive product's own "scan this"
-// popup (see the reference screenshot this was built from), except
-// scanning this QR opens straight in the browser, no app install.
-// A4 print sheet: 210 x 297 mm upright, 297 x 210 mm on its side. Orientation comes from the
-// uploaded image's own shape (vertical when taller than wide, otherwise horizontal).
-const A4 = { vertical: '210 × 297 mm', horizontal: '297 × 210 mm' };
-function posterOrientation(piece) {
-  return piece.imageWidth && piece.imageHeight && piece.imageWidth > piece.imageHeight ? 'horizontal' : 'vertical';
+function PosterShopCard({ piece, kind, basePath, fallbackName }) {
+  const cart = useCart();
+  const [added, setAdded] = useState(false);
+  const to = `${basePath}/${piece._id}`;
+  const name = pieceName(piece, fallbackName);
+  const onSale = piece.discountPriceAmount > 0 && piece.priceAmount > piece.discountPriceAmount;
+  const buyable = Boolean(piece.chargeAmount);
+  const badges = cardBadges(piece);
+  const like = usePosterLike(piece);
+
+  function add() {
+    cart.addItem({ ...piece, kind }, 1);
+    api.trackPosterEvent(piece._id, 'cart');
+    setAdded(true);
+    setTimeout(() => setAdded(false), 1500);
+  }
+
+  return (
+    <article className="ss-card">
+      <div className="ss-media-wrap">
+      <Link to={to} className="ss-media" aria-label={`${name} - view details`}>
+        <img src={piece.imageUrl} alt={name} loading="lazy" />
+      </Link>
+        <button
+          type="button"
+          className={`ss-like${like.liked ? ' is-on' : ''}`}
+          aria-pressed={like.liked}
+          aria-label={like.liked ? `Remove like from ${name}` : `Like ${name}`}
+          onClick={like.toggle}
+        >
+          <Heart size={16} fill={like.liked ? 'currentColor' : 'none'} />
+          {like.count > 0 && <span>{like.count}</span>}
+        </button>
+      </div>
+      {badges.length > 0 && (
+        <div className="ss-badges">
+          {badges.map((b) => <span key={b.key} className={`ss-badge tone-${b.tone}`}>{b.text}</span>)}
+        </div>
+      )}
+      <h3 className="ss-title"><Link to={to}>{name}</Link></h3>
+      <p className="ss-sub">{packBadge(piece)}{piece.location ? ` · ${piece.location}` : ''}</p>
+      {buyable ? (
+        <>
+          <p className="ss-price">
+            {onSale && <s>₹{piece.priceAmount}</s>}
+            <b>₹{piece.chargeAmount}</b>
+          </p>
+          <button type="button" className="ss-add mp-ico" onClick={add}>
+            {added ? <><Check size={15} /> Added</> : <>Add to cart · ₹{piece.chargeAmount}</>}
+          </button>
+        </>
+      ) : (
+        <Link to={to} className="ss-add ss-view mp-ico">View details</Link>
+      )}
+    </article>
+  );
 }
-// Posters cropped in the admin's A4 step are stored at 2480x3508 / 3508x2480 (A4 at 300 DPI), a 1:1.414 shape.
-// Older uploads were stored at a different shape (e.g. 1080x1350), so only claim "A4" when the stored shape matches.
-function isA4Shape(piece) {
-  if (!piece.imageWidth || !piece.imageHeight) return false;
-  const long = Math.max(piece.imageWidth, piece.imageHeight);
-  const short = Math.min(piece.imageWidth, piece.imageHeight);
-  return Math.abs(long / short - 297 / 210) < 0.03;
+
+export function PosterGrid({ pieces, kind, basePath, fallbackName }) {
+  return (
+    <div className="ss-grid">
+      {pieces.map((piece, i) => (
+        <PosterShopCard key={piece._id} piece={piece} kind={kind} basePath={basePath} fallbackName={`${fallbackName} ${i + 1}`} />
+      ))}
+    </div>
+  );
 }
 
 export default function MagicArt({ embedded = false }) {
   const cart = useCart();
   const [pieces, setPieces] = useState(null);
+  const [streetPieces, setStreetPieces] = useState(null); // null while loading, then a list (may be empty)
   const [error, setError] = useState('');
-  // Which piece's "scan to see the effect" popup is open, if any -- shows
-  // that piece's own image alongside the (fixed) Magic Camera QR, so the
-  // popup always reflects the artwork the visitor actually clicked.
-  const [qrTarget, setQrTarget] = useState(null);
-  const [qty, setQty] = useState({}); // { [pieceId]: quantity } -- the picker below "Add to cart", defaults to 1
-  const [addedId, setAddedId] = useState(''); // transient "Added ✓" confirmation, see flashAdded
 
   useEffect(() => {
     api
       .getPublicMagicArt()
       .then((list) => setPieces((Array.isArray(list) ? list : []).filter((p) => p.active))) // only artworks the admin has activated
       .catch((err) => setError(err.message));
+    // Street Art is optional: if it cannot load, the Magic Posters still show.
+    api
+      .getPublicStreetArtShop()
+      .then((list) => setStreetPieces(Array.isArray(list) ? list.filter((p) => p.active) : []))
+      .catch(() => setStreetPieces([]));
   }, []);
-
-  function getQty(id) {
-    return qty[id] || 1;
-  }
-
-  function handleAddToCart(piece) {
-    cart.addItem(piece, getQty(piece._id));
-    setAddedId(piece._id);
-    setTimeout(() => setAddedId((id) => (id === piece._id ? '' : id)), 1500);
-  }
 
   return (
     <div>
@@ -96,126 +126,24 @@ export default function MagicArt({ embedded = false }) {
           <p className="subtitle" style={{ margin: 0 }}>Nothing here yet — check back soon.</p>
         </div>
       ) : (
-        <div className="magic-art-gallery">
-          {pieces.map((piece, i) => (
-            <div key={piece._id} className={`magic-art-card card is-${posterOrientation(piece)}`}>
-              <div className="magic-art-card-media" style={piece.imageWidth && piece.imageHeight ? { aspectRatio: `${piece.imageWidth} / ${piece.imageHeight}` } : undefined}>
-                <span className="magic-art-badge mp-ico"><Sparkles size={13} /> Scan with Magic Camera</span>
-                <MagicHoverPreview
-                  className="magic-art-lightbox-trigger"
-                  imageUrl={piece.imageUrl}
-                  overlays={piece.overlays}
-                  imageWidth={piece.imageWidth}
-                  imageHeight={piece.imageHeight}
-                  alt={piece.name || `Magic Art ${i + 1}`}
-                  onClick={() => setQrTarget(piece)}
-                />
-              </div>
-
-              <p className="magic-art-size" title="Printed on an A4 sheet">
-                <b>{posterOrientation(piece) === 'vertical' ? 'Vertical' : 'Horizontal'}</b>
-                <span>A4 · {A4[posterOrientation(piece)]}</span>
-              </p>
-
-              <div className="magic-art-title-wrap">
-                <h3 className="magic-art-card-title" title={piece.name || `Art ${i + 1}`}>{piece.name || `Art ${i + 1}`}</h3>
-              </div>
-
-              <div className="magic-art-meta-row">
-                <button
-                  type="button"
-                  className="magic-art-card-camera-link mp-ico"
-                  style={{ width: 'auto', background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}
-                  onClick={() => setQrTarget(piece)}
-                >
-                  Open Magic Camera <ArrowRight size={14} />
-                </button>
-
-                {piece.description && <p className="magic-art-card-description" title={piece.description}>{piece.description}</p>}
-              </div>
-
-              {piece.chargeAmount ? (
-                <div className="magic-art-buy" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '10px 0' }}>
-                  <span className="magic-art-price" style={{ fontWeight: 700 }}>
-                    ₹{piece.chargeAmount}
-                    {piece.discountPriceAmount > 0 && piece.priceAmount > piece.discountPriceAmount && (
-                      <span style={{ marginLeft: 6, fontSize: 12, color: 'var(--text-dim)', textDecoration: 'line-through' }}>
-                        ₹{piece.priceAmount}
-                      </span>
-                    )}
-                  </span>
-                  <div className="magic-art-qty" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <button
-                      type="button"
-                      className="secondary magic-art-qty-btn"
-                      style={{ width: 28, height: 28, padding: 0 }}
-                      onClick={() => setQty((q) => ({ ...q, [piece._id]: Math.max(1, getQty(piece._id) - 1) }))}
-                      aria-label="Decrease quantity"
-                    >
-                      <Minus size={14} />
-                    </button>
-                    <span style={{ minWidth: 18, textAlign: 'center' }}>{getQty(piece._id)}</span>
-                    <button
-                      type="button"
-                      className="secondary magic-art-qty-btn"
-                      style={{ width: 28, height: 28, padding: 0 }}
-                      onClick={() => setQty((q) => ({ ...q, [piece._id]: getQty(piece._id) + 1 }))}
-                      aria-label="Increase quantity"
-                    >
-                      <Plus size={14} />
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    className="secondary magic-art-add mp-ico"
-                    style={{ width: 'auto', padding: '6px 14px' }}
-                    onClick={() => handleAddToCart(piece)}
-                  >
-                    {addedId === piece._id ? <><Check size={14} /> Added</> : <><ShoppingCart size={14} /> Add to cart</>}
-                  </button>
-                </div>
-              ) : null}
-
-              <div className="magic-art-card-steps">
-                <p className="magic-art-card-steps-title">How it works</p>
-                <ol>
-                  <li>On your mobile phone, open Magic Camera -- no login needed.</li>
-                  <li>Point your phone's camera at this image.</li>
-                  <li>Watch the video come alive on it.</li>
-                </ol>
-              </div>
-            </div>
-          ))}
-        </div>
+        <PosterGrid pieces={pieces} kind="magic" basePath="/magic-art" fallbackName="Art" />
       )}
 
-      {qrTarget &&
-        createPortal(
-          <div className="sh-theme">
-            <div className="auth-modal-backdrop magic-qr-backdrop" onClick={(e) => e.target === e.currentTarget && setQrTarget(null)}>
-              <div className="auth-modal-card magic-qr-modal" role="dialog" aria-modal="true" aria-label="Scan the image with Magic Camera">
-                <button className="auth-modal-close" onClick={() => setQrTarget(null)} aria-label="Close">
-                  <X size={18} />
-                </button>
-                <span className="magic-qr-eyebrow mp-ico"><Sparkles size={14} /> Magic Camera</span>
-                <h2 className="magic-qr-title">Scan the image with Magic Camera</h2>
-                <div className="magic-qr-body">
-                  <img className="magic-qr-art" src={qrTarget.imageUrl} alt={qrTarget.name || 'Magic Art'} />
-                  <div className="magic-qr-scan">
-                    <img className="magic-qr-code" src={MAGIC_CAMERA_QR_URL} alt="QR code to open Magic Camera" />
-                    <p className="magic-qr-hint">Scan this with your phone's camera to open Magic Camera.</p>
-                    <p className="magic-qr-hint">No app to install -- it opens straight in your phone's browser.</p>
-                  </div>
-                </div>
-                <Link to="/magic-camera" className="magic-qr-open mp-ico">
-                  Already on your phone? Open Magic Camera directly <ArrowRight size={14} />
-                </Link>
-              </div>
-            </div>
-          </div>,
-          document.body
+      <section className="ss-section" style={{ marginTop: 56 }} aria-labelledby="street-art-heading">
+        <h2 id="street-art-heading" className="section-heading" style={{ marginTop: 0 }}>Street Art</h2>
+        <p className="section-subheading">
+          Wall art that comes alive the same way. Scan it with Magic Camera and the video plays on the artwork.
+        </p>
+        {streetPieces === null ? (
+          <p className="subtitle">Loading…</p>
+        ) : streetPieces.length === 0 ? (
+          <div className="card" style={{ textAlign: 'center' }}>
+            <p className="subtitle" style={{ margin: 0 }}>Street Art is coming soon — check back shortly.</p>
+          </div>
+        ) : (
+          <PosterGrid pieces={streetPieces} kind="street" basePath="/street-art" fallbackName="Street Art" />
         )}
-
+      </section>
     </div>
   );
 }

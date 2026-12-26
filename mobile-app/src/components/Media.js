@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import SafeImage from './SafeImage.js';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -15,6 +15,7 @@ export function NativeVideo({ uri, style, loop = false, muted = false, autoplay 
     instance.muted = muted;
     if (autoplay) instance.play();
   });
+  useEffect(() => { player.muted = muted; }, [player, muted]); // the sound toggle changes this while it plays
   return <VideoView player={player} style={style} nativeControls={nativeControls} contentFit="contain" allowsFullscreen allowsPictureInPicture />;
 }
 
@@ -51,19 +52,27 @@ export function VideoClip({ url, style }) {
 
 // The website's hover-to-play card photo: on a phone there is no hover, so a
 // tap swaps the still photo for the looping (muted) video.
-export function TapToPlayMedia({ imageUrl, videoUrl, style }) {
+// withSound: the video plays WITH sound (the tap is the gesture that allows it) and a small chip mutes / unmutes it.
+// Uploaded videos only: a YouTube clip keeps playing muted.
+export function TapToPlayMedia({ imageUrl, videoUrl, style, withSound = false }) {
   const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(!withSound);
   const id = youtubeId(videoUrl);
   return (
     <View style={[styles.media, style]}>
       {playing && videoUrl ? (
         id ? <WebView style={StyleSheet.absoluteFill} source={youtubeSource(id, { autoplay: true, loop: true, controls: false })} originWhitelist={['*']} allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} javaScriptEnabled />
-          : <NativeVideo uri={videoUrl} style={StyleSheet.absoluteFill} loop muted autoplay nativeControls={false} />
+          : <NativeVideo uri={videoUrl} style={StyleSheet.absoluteFill} loop muted={muted} autoplay nativeControls={false} />
       ) : imageUrl ? (
         <SafeImage source={{ uri: resolveAssetUrl(imageUrl) }} style={StyleSheet.absoluteFill} resizeMode="cover" />
       ) : (
         <View style={styles.none}><Text style={styles.noneText}>No photo yet</Text></View>
       )}
+      {withSound && playing && videoUrl && !id ? (
+        <Pressable onPress={() => setMuted((v) => !v)} style={[styles.badge, styles.soundChip]} accessibilityRole="button" accessibilityLabel={muted ? 'Turn sound on' : 'Mute'}>
+          <Text style={styles.badgeText}>{muted ? 'Muted · tap for sound' : 'Sound on · tap to mute'}</Text>
+        </Pressable>
+      ) : null}
       {videoUrl ? (
         <Pressable onPress={() => setPlaying((v) => !v)} style={styles.badge}>
           <Glyph name={playing ? 'close' : 'play'} size={12} color="#fff" />
@@ -80,5 +89,6 @@ const styles = StyleSheet.create({
   none: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   noneText: { color: colors.textDim, fontSize: 13 },
   badge: { position: 'absolute', bottom: 8, left: 8, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.6)' },
+  soundChip: { left: 'auto', right: 8 },
   badgeText: { color: '#fff', fontSize: 11, fontWeight: '600' },
 });

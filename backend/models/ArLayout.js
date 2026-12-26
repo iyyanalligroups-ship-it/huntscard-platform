@@ -34,6 +34,8 @@ const elementPositionSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const { MAGIC_BUTTON_THEMES, DEFAULT_MAGIC_BUTTON_THEME } = require('../utils/magicThemes');
+
 const arLayoutSchema = new mongoose.Schema(
   {
     // Set ONLY on the one global default doc.
@@ -47,6 +49,8 @@ const arLayoutSchema = new mongoose.Schema(
     // one AR Layout doc per card, not one shared arrangement for all of
     // them -- see the schema-level unique index below.
     cardNumber: { type: Number, default: null },
+    // Look of the floating AR buttons (same set of styles as the Magic Business Card -- see utils/magicThemes.js).
+    buttonTheme: { type: String, enum: MAGIC_BUTTON_THEMES, default: DEFAULT_MAGIC_BUTTON_THEME },
     // The QR's own position -- NOT always dead-center, since the real
     // printed QR might not be. Every other element's position is
     // interpreted relative to this, not to a fixed 50/50 assumption.

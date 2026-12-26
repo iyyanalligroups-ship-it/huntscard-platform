@@ -119,6 +119,16 @@ export default defineConfig(({ mode }) => ({
     // resolve locally instead of 404ing against Vite.
     proxy: {
       '/uploads': 'http://localhost:4000',
+      // Dev only: the local backend reads the LIVE database, so media URLs come back as
+      // https://api.huntstag.com/uploads/... -- and that server tells browsers on other
+      // sites (such as localhost) not to use its files (Cross-Origin-Resource-Policy:
+      // same-site). api.js (devMediaUrls) points those URLs here instead; Vite fetches
+      // them server-side, where that header does not apply.
+      '/live-uploads': {
+        target: 'https://api.huntstag.com',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/live-uploads/, '/uploads'),
+      },
     },
     https: httpsConfig,
   },

@@ -213,6 +213,7 @@ export const api = {
   createContact: (payload) => request('/api/profile/contacts', { method: 'POST', body: payload }),
   updateContact: (id, payload) => request(`/api/profile/contacts/${id}`, { method: 'PUT', body: payload }),
   deleteContact: (id) => request(`/api/profile/contacts/${id}`, { method: 'DELETE' }),
+  getTapHistory: (params) => request(`/api/profile/tap-history${qs(params)}`),
   getReceivedAppointments: () => request('/api/profile/appointments/received'),
   getSentAppointments: () => request('/api/profile/appointments/sent'),
   respondToAppointment: (id, status) => request(`/api/profile/appointments/${id}`, { method: 'PATCH', body: { status } }),
@@ -221,8 +222,15 @@ export const api = {
   sendChatMessage: (message) => request('/api/profile/chat', { method: 'POST', body: { text: message } }),
 
   // ---- public (no login) ----
-  getPublicProfile: (clientId, cardNumber) => request(`/api/public/profile/${clientId}${qs({ card: cardNumber })}`, { auth: false }),
+  // src (optional): how the page was reached -- 'nfc' | 'qr' | 'link' -- for the dashboard's tap breakdown.
+  getPublicProfile: (clientId, cardNumber, src) => request(`/api/public/profile/${clientId}${qs({ card: cardNumber, src })}`, { auth: false }),
   getPublicMagicArt: () => request('/api/public/magic-art', { auth: false }),
+  // Street Art pieces on sale (same fields as Magic Art), the admin-editable page text, and the activity counters / hearts.
+  getPublicStreetArtShop: () => request('/api/public/street-art/shop', { auth: false }),
+  getMagicPosterPage: () => request('/api/public/magic-poster-page', { auth: false }),
+  trackPosterEvent: (pieceId, type) => request('/api/public/poster-events', { method: 'POST', body: { pieceId, type }, auth: false }).catch(() => {}),
+  getLikedPosters: (visitorId) => request(`/api/public/poster-likes${qs({ visitorId })}`),
+  setPosterLike: (pieceId, visitorId, liked) => request('/api/public/poster-likes', { method: 'POST', body: { pieceId, visitorId, liked } }),
   getSiteSettings: () => request('/api/public/site-settings', { auth: false }),
   getPublicFaq: () => request('/api/public/faq', { auth: false }),
   getAttributeDefinitions: () => request('/api/public/attributes', { auth: false }),
@@ -264,6 +272,7 @@ export const api = {
   saveMyMagicCardQrPosition: (x, y, cardNumber) => request('/api/profile/magic-card/qr-position', { method: 'POST', body: { x, y, cardNumber } }),
   saveMyMagicCardComponentPosition: (key, x, y, z, rotation, cardNumber) =>
     request('/api/profile/magic-card/component-position', { method: 'POST', body: { key, x, y, z, rotation, cardNumber } }),
+  saveMyMagicButtonTheme: (theme, cardNumber) => request('/api/profile/magic-card/button-theme', { method: 'POST', body: { theme, cardNumber } }),
   activateMyMagicCard: (cardNumber) => request('/api/profile/magic-card/activate', { method: 'POST', body: { cardNumber } }),
   deactivateMyMagicCard: (cardNumber) => request('/api/profile/magic-card/deactivate', { method: 'POST', body: { cardNumber } }),
   uploadMyMagicCardVideo: (asset, crop, cardNumber) =>

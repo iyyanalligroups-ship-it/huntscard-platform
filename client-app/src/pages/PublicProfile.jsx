@@ -341,7 +341,7 @@ export default function PublicProfile() {
     fetchedProfileKeyRef.current = key;
     setBannerFailed(false);
     api
-      .getPublicProfile(clientId, cardNumber)
+      .getPublicProfile(clientId, cardNumber, searchParams.get('src') || undefined)
       .then(setProfile)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
@@ -749,15 +749,8 @@ export default function PublicProfile() {
   const clampedTab = Math.min(activeTab, tabs.length - 1);
   const currentKey = tabs[clampedTab]?.key;
 
-  // Client-edited tags (Profile Settings -> About tab) win when set. Falls
-  // back to the old auto-picked-by-role guess only for profiles that
-  // predate this field, so they don't suddenly show no tags at all.
-  const isDeveloper = /developer|engineer|coder|tech|fullstack|frontend|backend/i.test(`${profile.designation || ''} ${profile.bio || ''}`);
-  const specialtyTags = profile.highlights?.length
-    ? profile.highlights
-    : isDeveloper
-    ? ['JavaScript', 'React', 'Node.js', 'TypeScript', 'APIs & Cloud', 'Clean Architecture']
-    : ['NFC Smart Card', 'HuntsTAG Hologram', 'Instant Tap', 'Digital Bio', 'Verified Contact'];
+  // Only the tags the client typed in Profile Settings (About tab). No made-up defaults: with none, the section is hidden.
+  const specialtyTags = Array.isArray(profile.highlights) ? profile.highlights.map((t) => String(t || '').trim()).filter(Boolean) : [];
 
   return (
     <div className="ht-profile-viewport" data-accent={accentTheme}>
@@ -1047,6 +1040,7 @@ export default function PublicProfile() {
                   <p className="ht-bio-text">{profile.bio || 'Welcome to my digital profile!'}</p>
 
                   {/* Tech & Skills Vector Badges */}
+                  {specialtyTags.length > 0 && (
                   <div className="ht-tags-group">
                     <div className="ht-tags-title">Expertise & Highlights</div>
                     <div className="ht-tags-cloud">
@@ -1057,6 +1051,7 @@ export default function PublicProfile() {
                       ))}
                     </div>
                   </div>
+                  )}
                 </div>
 
                 {/* Hardware / NFC Chip Specs */}

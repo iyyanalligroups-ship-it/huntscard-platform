@@ -1,3 +1,8 @@
+import { arLinkValue } from '../lib/arLink.js';
+import StepValueInput from '../components/StepValueInput.jsx';
+import MagicThemePicker from '../components/MagicThemePicker.jsx';
+import { isIconTheme, pillClass, themeOf } from '../lib/magicThemes.js';
+import { PillFace, pillVars, socialPlatformKey } from '../lib/brandIcons.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Layers, Minus, Plus, RotateCw, Save } from 'lucide-react';
 import { api, API_URL } from '../api.js';
@@ -5,7 +10,6 @@ import CropBox from '../components/CropBox.jsx';
 import MagicHoverPreview from '../components/MagicHoverPreview.jsx';
 import ArModelPreview from '../components/ArModelPreview.jsx';
 import { composeCardWithQr } from '../lib/cardComposite.js';
-import { PILL_ICONS } from '../lib/pillIcons.jsx';
 
 const MAX_VIDEO_BYTES = 80 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
@@ -194,6 +198,10 @@ export default function MagicBusinessCard() {
   // fields (edited in Profile Settings, same place any custom attribute
   // is), only their positions are set here.
   const [magicComponents, setMagicComponents] = useState([]);
+  const [themeSaving, setThemeSaving] = useState(false);
+  const buttonTheme = themeOf(card?.buttonTheme); // the drag preview below shows the chosen look straight away
+  const iconTheme = isIconTheme(buttonTheme);
+  const [ownProfile, setOwnProfile] = useState(null); // used to list only the fields that actually have a value
 
   const videoInputRef = useRef(null);
   const imageInputRef = useRef(null);
@@ -230,7 +238,10 @@ export default function MagicBusinessCard() {
       .catch((err) => setError(err.message));
     api
       .getProfile()
-      .then((p) => setClientId(p.clientId))
+      .then((p) => {
+        setClientId(p.clientId);
+        setOwnProfile(p);
+      })
       .catch(() => {});
     api
       .getAttributeDefinitions()
@@ -665,11 +676,29 @@ export default function MagicBusinessCard() {
     );
   }
 
+  // Picks a button look: shows it at once, saves it, and puts the old one back if saving fails.
+  async function chooseTheme(id) {
+    if (themeSaving || id === (card?.buttonTheme || 'classic')) return;
+    const previous = card?.buttonTheme || 'classic';
+    setThemeSaving(true);
+    setError('');
+    setCard((prev) => ({ ...prev, buttonTheme: id }));
+    try {
+      const updated = await api.saveMyMagicButtonTheme(id, selectedCardNumber);
+      setCard((prev) => ({ ...prev, ...updated }));
+    } catch (err) {
+      setCard((prev) => ({ ...prev, buttonTheme: previous }));
+      setError(err.message);
+    } finally {
+      setThemeSaving(false);
+    }
+  }
+
   const box = cardBoxSize(card?.cardType, imageDims?.width, imageDims?.height);
   const canActivate = Boolean(card?.available && card?.videoUrl);
   // Built-in (Call/Portfolio/Social) + admin-defined custom Magic
   // components, merged into one list for the editor below.
-  const allComponentDefs = [...COMPONENT_DEFS, ...magicComponents.map((c) => ({ key: c.key, label: c.label }))];
+  const allComponentDefs = [...COMPONENT_DEFS, ...magicComponents.filter((c) => arLinkValue(ownProfile, c.key)).map((c) => ({ key: c.key, label: c.label }))];
   // Same clientId AR QR as the AR Layout page -- one QR now, not a
   // separate one per effect (see PublicProfile.jsx's "choose AR or
   // Magic" screen). fg/bg/transparent are the color pickers below --
@@ -911,6 +940,17 @@ export default function MagicBusinessCard() {
 
       {card?.imageUrl && (
         <div className="card" style={{ marginBottom: 16 }}>
+          <p style={{ margin: '0 0 8px', fontWeight: 700 }}>Button style</p>
+          <p className="hint" style={{ margin: '0 0 12px' }}>
+            Pick the look of the buttons that float with your card. It is saved the moment you tap one, and it shows
+            on the preview below and when someone scans your card in Magic mode.
+          </p>
+          <MagicThemePicker value={card?.buttonTheme} onChoose={chooseTheme} disabled={themeSaving} />
+        </div>
+      )}
+
+      {card?.imageUrl && (
+        <div className="card" style={{ marginBottom: 16 }}>
           <p style={{ margin: '0 0 8px', fontWeight: 700 }}>AR components</p>
           <p className="hint" style={{ margin: '0 0 12px' }}>
             Call, Portfolio, Social, and any extra fields admin has marked for Magic -- shown as rectangular
@@ -995,12 +1035,30 @@ export default function MagicBusinessCard() {
                     userSelect: 'none',
                   }}
                 >
-                  <div
-                    className="magic-pill-btn"
-                    style={{ '--rot': `${rotation}deg`, '--z-shadow': `0 ${2 + z / 6}px ${8 + z / 3}px rgba(0,0,0,${0.3 + z / 250})` }}
-                  >
-                    {PILL_ICONS[key] || PILL_ICONS.custom}{label}
-                  </div>
+                  {(() => {
+                    const vars = { '--rot': `${rotation}deg`, '--z-shadow': `0 ${2 + z / 6}px ${8 + z / 3}px rgba(0,0,0,${0.3 + z / 250})` };
+                    const kind = ['contact', 'portfolio', 'social', 'huntsworld'].includes(key) ? key : 'custom';
+                    const href = kind === 'custom' ? arLinkValue(ownProfile, key) : '';
+                    const socials = kind === 'social' && iconTheme
+                      ? [['instagram', ownProfile?.instagramUrl], ['twitter', ownProfile?.twitterUrl], ['whatsapp', ownProfile?.whatsapp]].filter(([, v]) => v)
+                      : [];
+                    if (socials.length) {
+                      return (
+                        <div className="magic-pill-group">
+                          {socials.map(([k]) => (
+                            <div key={k} className={pillClass(buttonTheme)} style={{ ...vars, ...pillVars(socialPlatformKey(k)) }}>
+                              <PillFace kind={socialPlatformKey(k)} label={k} />
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className={pillClass(buttonTheme)} style={{ ...vars, ...pillVars(kind, href) }}>
+                        <PillFace kind={kind} label={label} href={href} classic={!iconTheme} />
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}
@@ -1027,7 +1085,7 @@ export default function MagicBusinessCard() {
                         >
                           <Minus size={15} strokeWidth={2.5} />
                         </button>
-                        <span className="mbc-step-value">{z}%</span>
+                        <StepValueInput label={label} value={z} suffix="%" onSet={(n) => adjustComponentHeight(key, n - z)} />
                         <button
                           type="button"
                           className="mbc-step-btn"
@@ -1064,7 +1122,7 @@ export default function MagicBusinessCard() {
                         >
                           <Minus size={15} strokeWidth={2.5} />
                         </button>
-                        <span className="mbc-step-value">{rotation}°</span>
+                        <StepValueInput label={label} value={rotation} suffix="°" onSet={(n) => adjustComponentRotation(key, n - rotation)} />
                         <button
                           type="button"
                           className="mbc-step-btn"
@@ -1074,7 +1132,9 @@ export default function MagicBusinessCard() {
                           <Plus size={15} strokeWidth={2.5} />
                         </button>
                       </div>
-                      <div className="mbc-dial" aria-hidden="true"><RotateCw size={13} style={{ transform: `rotate(${rotation}deg)` }} /></div>
+                      <button type="button" className="mbc-step-btn mbc-reset" disabled={rotation === 0} title="Reset to 0°" aria-label={`Reset ${label} rotation`} onClick={() => adjustComponentRotation(key, -rotation)}>
+                        <RotateCw size={14} strokeWidth={2.5} style={{ transform: `rotate(${rotation}deg)` }} />
+                      </button>
                     </div>
                   );
                 })}
@@ -1095,10 +1155,10 @@ export default function MagicBusinessCard() {
         <div className="card" style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
             <div style={{ flex: 1 }}>
-              <p style={{ margin: 0, fontWeight: 700 }}>Image</p>
+              <p style={{ margin: 0, fontWeight: 700 }}>Card image <small style={{ fontWeight: 400, color: 'var(--text-dim)' }}>what the camera recognises</small></p>
               <p className="hint" style={{ margin: '2px 0 0' }}>
-                Max 50MB. Overrides the design uploaded at checkout just for this Magic effect -- cropped to
-                the {card?.cardType || 'card'} shape.
+                Max 50MB. The picture of your card that the camera looks for when someone scans it. Replaces the design
+                uploaded at checkout, just for this Magic effect -- cropped to the {card?.cardType || 'card'} shape.
               </p>
             </div>
             <input
@@ -1124,9 +1184,9 @@ export default function MagicBusinessCard() {
         <div className="card" style={{ marginBottom: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
           <div style={{ flex: 1 }}>
-            <p style={{ margin: 0, fontWeight: 700 }}>Video</p>
+            <p style={{ margin: 0, fontWeight: 700 }}>AR video <small style={{ fontWeight: 400, color: 'var(--text-dim)' }}>plays on the card when scanned</small></p>
             <p className="hint" style={{ margin: '2px 0 0' }}>
-              {card?.available ? 'MP4/MOV, up to 80MB. Crop is locked to the design image’s aspect ratio.' : 'This card has no design image to match yet.'}
+              {card?.available ? 'MP4/MOV, up to 80MB. This is what people see when they scan your card in Magic Camera. Crop is locked to the card image’s shape.' : 'This card has no design image to match yet.'}
             </p>
           </div>
           <input ref={videoInputRef} type="file" accept="video/mp4,video/quicktime" style={{ display: 'none' }} onChange={(e) => handlePickVideo(e.target.files?.[0])} />
@@ -1140,39 +1200,6 @@ export default function MagicBusinessCard() {
           )}
         </div>
       </div>
-      )}
-
-      {!card?.isSpecialEdition && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-            <div style={{ flex: 1 }}>
-              <p style={{ margin: 0, fontWeight: 700 }}>3D Model <small style={{ fontWeight: 400, color: 'var(--text-dim)' }}>Optional</small></p>
-              <p className="hint" style={{ margin: '2px 0 0' }}>
-                .glb or .fbx, up to 50MB. When set, this shows INSTEAD of the video above while scanning (video is
-                the fallback if no model is set) -- viewed on its own dedicated camera page, not the video Magic
-                Camera.
-              </p>
-            </div>
-            <input
-              ref={modelInputRef}
-              type="file"
-              accept=".glb,.fbx"
-              style={{ display: 'none' }}
-              onChange={(e) => handlePickModel(e.target.files?.[0])}
-            />
-            <button type="button" className="secondary" disabled={busy} style={{ width: 'auto' }} onClick={() => modelInputRef.current?.click()}>
-              {card?.modelUrl ? 'Replace' : 'Upload'}
-            </button>
-            {card?.modelUrl && (
-              <button type="button" className="secondary" disabled={busy} style={{ width: 'auto' }} onClick={handleRemoveModel}>
-                Remove
-              </button>
-            )}
-          </div>
-          {/* "View your 3D model in AR" link to /magic-camera-3d hidden for
-              now -- feature isn't ready yet, will come back once it's
-              finished. Route/page itself is untouched. */}
-        </div>
       )}
     </div>
   );

@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { MAGIC_BUTTON_THEMES, DEFAULT_MAGIC_BUTTON_THEME } = require('../utils/magicThemes');
 
 // Position for ONE admin-defined custom Magic component (see
 // AttributeDefinition.magicComponent) -- same {x,y,z} shape as the
@@ -127,6 +128,8 @@ const magicBusinessCardSchema = new mongoose.Schema(
     // AttributeDefinition.magicComponent) -- same idea as the named
     // fields above, but for a set that can grow without a schema change.
     magicElements: { type: Map, of: magicElementPositionSchema, default: {} },
+    // Look of the floating buttons on this card (see utils/magicThemes.js) -- the client picks it on the Magic Business Card page.
+    buttonTheme: { type: String, enum: MAGIC_BUTTON_THEMES, default: DEFAULT_MAGIC_BUTTON_THEME },
     // Flips true the first time this client ever saves a component
     // position of their own (see routes/profile.js's component-position
     // route). Until then, the fields above sit at their hardcoded schema

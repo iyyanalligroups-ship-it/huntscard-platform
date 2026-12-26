@@ -69,7 +69,6 @@ export default function ProfileSettingsScreen({ navigation }) {
     for (const attr of attributes) if (!baseKeys.has(attr.section) && !custom.has(attr.section)) custom.set(attr.section, { key: attr.section, label: attr.sectionLabel || attr.section });
     return [...BASE_TABS, ...custom.values()];
   }, [attributes]);
-  const arComponents = useMemo(() => attributes.filter((a) => a.arComponent), [attributes]);
 
   const update = (key) => (value) => { setForm((f) => ({ ...f, [key]: value })); setSaved(false); };
   const updateCustom = (key) => (value) => { setForm((f) => ({ ...f, customAttributes: { ...(f.customAttributes || {}), [key]: value } })); setSaved(false); };
@@ -148,9 +147,6 @@ export default function ProfileSettingsScreen({ navigation }) {
     <MediaUploader title="Banner (shown behind your photo on the card)" uri={profile.bannerUrl} chooseLabel="Choose banner" changeLabel="Change banner" hint="JPEG, PNG, or WEBP. Max 5MB. Wide images work best (about 3:1). Uploads immediately." editing aspect={[3, 1]}
       onPicked={async (asset) => setProfile(await api.uploadBanner(asset))} onRemove={async () => setProfile(await api.removeBanner())} />
 
-    <MediaUploader title="Logo (optional, for printing on your card)" uri={profile.logoUrl} chooseLabel="Choose logo" changeLabel="Change logo" contain hint="JPEG, PNG, or WEBP. Max 5MB. We'll print this on your physical card as uploaded."
-      onPicked={async (asset) => setProfile(await api.uploadLogo(asset))} onRemove={async () => setProfile(await api.removeLogo())} />
-
     <MediaUploader title="HuntsAR World Banner (optional)" kind="media" type={arBannerType} uri={arBannerUrl} contain previewHeight={190} chooseLabel="Choose video or image" changeLabel="Change banner"
       description="Upload either a video (filmed against a plain green or blue background, plays as a floating hologram figure of you) or a still image -- whichever you have. Shown when someone scans your card in the HuntsAR World app. Without one, they'll just see your photo and name instead."
       hint="MP4/MOV video (max 80MB, green/blue screen required for the floating effect) or JPEG/PNG/WEBP image. Uploads immediately."
@@ -165,12 +161,6 @@ export default function ProfileSettingsScreen({ navigation }) {
       hint=".glb, .fbx, JPEG, PNG, or WEBP. Max 50MB. Uploads immediately."
       extraPreview={profile.arModelUrl && profile.arModelType !== 'image' ? <View style={styles.modelBox}><Glyph name="box" size={30} color={colors.holoCyan} /><Text style={styles.text}>3D model uploaded</Text><Text style={styles.hint}>Preview it in your AR Layout.</Text></View> : undefined}
       onPicked={async (asset) => setProfile(await api.uploadArModel(asset))} onRemove={async () => setProfile(await api.removeArModel())} />}
-
-    {profile.arEnabled && arComponents.length ? <Card style={{ gap: 12 }}>
-      <Text style={styles.cardTitle}>AR links</Text>
-      <Text style={styles.hint}>Fill any of these in and they show up as their own draggable block in HuntsAR World -- position them from the AR Layout page.</Text>
-      {arComponents.map((c) => <Field key={c.key} label={c.label} placeholder="https://…" autoCapitalize="none" keyboardType="url" value={form.customAttributes?.[c.key] || ''} onChangeText={updateCustom(c.key)} />)}
-    </Card> : null}
 
     <Card style={[styles.photoRow, incomplete.has('photoUrl') && { borderColor: colors.warning }]} onLayout={(e) => { anchors.current.photo = e.nativeEvent.layout.y; }}>
       <Avatar uri={resolveAssetUrl(profile.photoUrl)} name={profile.fullName} size={84} style={{ opacity: photoBusy ? 0.5 : 1 }} />

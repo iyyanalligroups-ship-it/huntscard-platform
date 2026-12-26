@@ -1,0 +1,291 @@
+/* Magic Poster / Street Art detail page (pages/MagicPosterDetail.jsx).
+   Light theme, same palette as the rest of the public site. */
+.md-page { max-width: 1120px; margin: 0 auto; padding: 8px 0 56px; color: var(--au-text, #111); text-align: left; }
+.md-back { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 18px; font-size: 14px; font-weight: 600; color: var(--au-silver, #4d4d4d); text-decoration: none; }
+.md-back:hover { color: var(--au-text, #111); }
+
+/* top: picture + buy box */
+.md-top { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+.md-media { position: sticky; top: 88px; }
+.md-media-trigger { display: block; border-radius: 18px; overflow: hidden; background: #f4f4f4; cursor: pointer; box-shadow: 0 18px 50px -24px rgba(17, 17, 17, 0.35); }
+.md-media-hint { display: flex; align-items: center; gap: 6px; margin: 12px 4px 0; font-size: 13px; color: var(--au-silver, #4d4d4d); }
+
+.md-pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.md-pill { padding: 5px 12px; border-radius: 999px; border: 1px solid rgba(17, 17, 17, 0.14); background: #fff; font-size: 12.5px; font-weight: 600; letter-spacing: 0.02em; color: #222; }
+.md-pill.is-strong { background: #111; border-color: #111; color: #fff; }
+.md-title { margin: 0 0 6px; font-size: clamp(26px, 3.4vw, 38px); line-height: 1.12; letter-spacing: -0.02em; }
+.md-location { margin: 0 0 12px; color: var(--au-silver, #4d4d4d); font-size: 15px; }
+.md-price { display: flex; align-items: baseline; gap: 10px; margin: 18px 0 2px; }
+.md-price b { font-size: 30px; letter-spacing: -0.01em; }
+.md-price s { font-size: 16px; color: var(--au-silver, #4d4d4d); }
+.md-price-note { margin: 0 0 18px; font-size: 13px; color: var(--au-silver, #4d4d4d); }
+
+.md-actions { display: flex; gap: 12px; align-items: stretch; flex-wrap: wrap; }
+.md-qty { display: inline-flex; align-items: center; border: 1px solid rgba(17, 17, 17, 0.18); border-radius: 12px; overflow: hidden; background: #fff; }
+.md-qty button { width: 42px; height: 48px; border: 0; background: transparent; cursor: pointer; display: grid; place-items: center; color: #111; }
+.md-qty button:hover { background: #f1f1f1; }
+.md-qty span { min-width: 34px; text-align: center; font-weight: 700; }
+.md-add { flex: 1 1 200px; min-height: 48px; border: 0; border-radius: 12px; background: #111; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: transform 0.15s, background 0.15s; }
+.md-add:hover { background: #000; transform: translateY(-1px); }
+.md-cart-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; font-size: 14px; font-weight: 600; color: #111; }
+.md-short { margin: 22px 0 0; line-height: 1.6; color: #333; white-space: pre-line; }
+
+/* sections */
+.md-section { margin-top: 44px; }
+.md-section h2 { margin: 0 0 16px; font-size: 22px; letter-spacing: -0.01em; }
+.md-hi { color: var(--au-silver, #4d4d4d); }
+.md-section p, .md-acc-body p { margin: 0 0 8px; line-height: 1.6; }
+.md-fine { font-size: 13px; color: var(--au-silver, #4d4d4d); }
+.md-list { margin: 10px 0; padding-left: 20px; line-height: 1.7; }
+
+/* scan block */
+.md-scan { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 32px; align-items: center; padding: 28px; border-radius: 20px; background: #f4f4f4; }
+.md-scan h2 { margin-bottom: 8px; }
+.md-eyebrow { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--au-silver, #4d4d4d); }
+.md-lead { margin: 0 0 6px; line-height: 1.55; }
+.md-open-camera { display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; padding: 12px 20px; border-radius: 12px; background: #111; color: #fff !important; font-weight: 700; text-decoration: none; }
+.md-open-camera:hover { background: #000; }
+.md-scan-qr { text-align: center; }
+.md-scan-qr img { display: block; margin: 0 auto 10px; border-radius: 12px; background: #fff; padding: 8px; }
+.md-scan-qr p { font-size: 13px; line-height: 1.45; margin: 0 0 4px; }
+
+/* numbered steps */
+.md-steps { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 14px; }
+.md-steps li { display: flex; gap: 14px; align-items: flex-start; }
+.md-steps p { margin: 0; line-height: 1.5; }
+.md-steps .md-hi { font-size: 14px; }
+.md-step-no { flex: 0 0 30px; height: 30px; border-radius: 50%; background: #111; color: #fff; display: grid; place-items: center; font-size: 14px; font-weight: 700; }
+
+/* pack table */
+.md-pack { border: 1px solid rgba(17, 17, 17, 0.12); border-radius: 14px; overflow: hidden; background: #fff; }
+.md-pack-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 18px; border-top: 1px solid rgba(17, 17, 17, 0.08); }
+.md-pack-row:first-child { border-top: 0; }
+.md-pack-row small { display: block; margin-top: 2px; color: var(--au-silver, #4d4d4d); font-size: 13px; }
+.md-pack-qty { font-weight: 700; }
+.md-pack-row.is-total { background: #f4f4f4; }
+
+/* accordions */
+.md-acc { border-bottom: 1px solid rgba(17, 17, 17, 0.12); }
+.md-acc summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 18px 2px; font-weight: 700; font-size: 16px; }
+.md-acc summary::-webkit-details-marker { display: none; }
+.md-acc summary small { display: block; margin-top: 3px; font-weight: 500; font-size: 13px; }
+.md-acc summary svg { flex: none; transition: transform 0.2s; }
+.md-acc[open] summary svg { transform: rotate(180deg); }
+.md-acc-body { padding: 0 2px 18px; }
+
+.md-note { margin-top: 20px; padding: 16px 18px; border-radius: 14px; background: #fff4e5; border: 1px solid #f6d9ae; }
+.md-note b { display: block; margin-bottom: 4px; }
+.md-note p { margin: 0 0 6px; }
+
+/* mobile */
+@media (max-width: 860px) {
+  .md-top { grid-template-columns: 1fr; gap: 24px; }
+  .md-media { position: static; }
+  .md-scan { grid-template-columns: 1fr; padding: 22px; }
+  .md-scan-qr { display: none; }
+  .md-actions { flex-direction: column; }
+  .md-qty { align-self: flex-start; }
+}
+
+/* the site's global button style paints every <button> dark; keep the stepper light */
+.md-page .md-qty button { background: #fff; color: #111; box-shadow: none; border-radius: 0; }
+.md-page .md-qty button:hover { background: #f1f1f1; }
+
+/* poster-only popup: just the picture, as large as the screen allows, so a phone can scan it */
+.md-scan-buttons { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+.md-scan-buttons .md-open-camera { margin-top: 0; }
+.md-page .md-show-poster { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 12px; border: 1.5px solid #111; background: #fff; color: #111; font-weight: 700; font-size: 15px; cursor: pointer; box-shadow: none; }
+.md-page .md-show-poster:hover { background: #111; color: #fff; }
+.md-scan-tip { margin: 12px 0 0; font-size: 13px; line-height: 1.5; color: var(--au-silver, #4d4d4d); }
+.md-poster-backdrop { position: fixed; inset: 0; z-index: 10000; background: rgba(0, 0, 0, 0.7); display: flex; align-items: center; justify-content: center; padding: 24px; }
+/* a centred card with a fixed shape: the poster's own proportions, at most 420px wide and 78% of the screen height */
+.md-poster-box { position: relative; box-sizing: content-box; width: min(420px, 80vw, calc(78vh * var(--md-aspect, 0.8))); background: #fff; padding: 10px; border-radius: 14px; box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.6); }
+.md-poster-box .md-poster-img { display: block; width: 100%; height: auto; aspect-ratio: var(--md-aspect, 0.8); object-fit: cover; margin: 0; border-radius: 8px; background: #eef0f5; }
+.md-poster-box .md-poster-close { position: absolute !important; top: -14px; right: -14px; width: 34px !important; height: 34px !important; min-width: 0 !important; padding: 0 !important; border-radius: 50% !important; border: 0 !important; background: #111 !important; color: #fff !important; display: grid; place-items: center; cursor: pointer; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35) !important; }
+/* the site's global button style paints buttons dark/teal; keep these two as designed */
+.md-page .md-show-poster { background: #fff !important; color: #111 !important; border: 1.5px solid #111 !important; }
+.md-page .md-show-poster:hover { background: #111 !important; color: #fff !important; }
+@media (max-width: 520px) { .md-page .md-show-poster, .md-open-camera { width: 100%; justify-content: center; } }
+
+/* ===== theme match (blue site theme) + tighter layout ===== */
+.md-page { padding-top: 0; }
+.md-title { font-weight: 800; letter-spacing: -0.02em; }
+.md-section h2 { font-weight: 800; letter-spacing: -0.02em; }
+.md-top { gap: 32px; }
+.md-pill.is-strong { background: #1565ff; border-color: #1565ff; color: #fff; }
+.md-price b { color: #0d47a1; }
+.md-details { margin-top: 22px; border-top: 1px solid rgba(17, 17, 17, 0.12); }
+.md-details .md-acc:last-child { border-bottom: 0; }
+.md-actions { display: grid; gap: 12px; }
+.md-qty-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; font-size: 14px; }
+.md-qty { border-radius: 0; }
+.md-media-trigger { border-radius: 0; box-shadow: none; }
+.md-scan { border-radius: 0; background: #fff; border: 1px solid rgba(17, 17, 17, 0.1); }
+.md-pack { border-radius: 0; }
+.md-note { border-radius: 0; }
+.md-step-no { background: #1565ff; }
+html body.public-site-active .sh-theme .md-page .md-add:not(#_a):not(#_b),
+html body.public-site-active .sh-theme .md-open-camera:not(#_a):not(#_b) {
+  background: linear-gradient(110deg, #2196f3, #0d47a1) !important;
+  color: #fff !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: 0 12px 26px rgba(13, 71, 161, 0.28) !important;
+}
+.md-add { width: 100%; flex: none; }
+html body.public-site-active .sh-theme .md-page .md-show-poster:not(#_a):not(#_b) { background: #fff !important; color: #0d47a1 !important; border: 1.5px solid #1565ff !important; border-radius: 0 !important; }
+html body.public-site-active .sh-theme .md-page .md-show-poster:not(#_a):not(#_b):hover { background: #1565ff !important; color: #fff !important; }
+.md-open-camera { border-radius: 0; }
+
+/* ===== list cards: square corners, padding inside ===== */
+html body.public-site-active .sh-theme .magic-art-card:not(#_a):not(#_b) { border-radius: 0 !important; padding: 12px !important; }
+html .sh-theme .magic-art-card-media:not(#_a) { border-radius: 0 !important; }
+html .sh-theme .magic-art-card-media::after { display: none !important; }
+html .sh-theme .magic-art-card .magic-art-lightbox-trigger,
+html .sh-theme .magic-art-card .magic-art-lightbox-trigger img { border-radius: 0 !important; }
+html .sh-theme .magic-art-card .magic-art-size,
+html .sh-theme .magic-art-card .magic-art-card-title,
+html .sh-theme .magic-art-card .magic-art-card-camera-link { margin-left: 4px !important; margin-right: 4px !important; }
+html .sh-theme .magic-art-card .magic-art-meta-row { padding: 0 4px 4px; }
+
+/* "Show poster to scan": the site theme sets -webkit-text-fill-color on buttons, which beat \`color\` and made the label
+   invisible until hover. Set the fill colour too, and the icon follows currentColor. */
+html body.public-site-active .sh-theme .md-page .md-show-poster:not(#_a):not(#_b) { -webkit-text-fill-color: #0d47a1 !important; color: #0d47a1 !important; }
+html body.public-site-active .sh-theme .md-page .md-show-poster:not(#_a):not(#_b):hover { -webkit-text-fill-color: #fff !important; color: #fff !important; }
+html body.public-site-active .sh-theme .md-page .md-show-poster svg { color: inherit; stroke: currentColor; }
+
+/* ===== small screens: nothing may be wider than the screen; headings need room for their descenders ===== */
+.md-page { width: 100%; box-sizing: border-box; overflow-x: clip; }
+.md-page * { box-sizing: border-box; }
+.md-page h1, .md-page h2 { line-height: 1.2 !important; overflow-wrap: anywhere; }
+.md-top > *, .md-scan > *, .md-buy > * { min-width: 0; }
+.md-page p, .md-page li, .md-page summary, .md-page small { overflow-wrap: anywhere; }
+@media (max-width: 860px) {
+  .md-top, .md-scan { grid-template-columns: minmax(0, 1fr); }
+  .md-page { padding-left: 4px; padding-right: 4px; }
+}
+
+/* quantity − / +: the site theme paints every button dark; keep them light with dark symbols */
+html body.public-site-active .sh-theme .md-page .md-qty button:not(#_a):not(#_b) { background: #fff !important; color: #111 !important; -webkit-text-fill-color: #111 !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important; }
+html body.public-site-active .sh-theme .md-page .md-qty button:not(#_a):not(#_b):hover { background: #eef3ff !important; }
+
+/* ===== Street Art shop grid on /magic-art: square picture, centred title, price, Add to cart ===== */
+.ss-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; margin-top: 20px; }
+.ss-card { text-align: center; display: flex; flex-direction: column; }
+.ss-media { position: relative; display: block; aspect-ratio: 4 / 5; overflow: hidden; background: #eef0f5; }
+.ss-media img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.ss-card:hover .ss-media img { transform: scale(1.04); }
+.ss-sale { position: absolute; left: 10px; bottom: 10px; padding: 5px 14px; border-radius: 999px; background: #111; color: #fff; font-size: 13px; font-weight: 700; }
+.ss-title { margin: 14px 4px 0; font-size: 15px; line-height: 1.35; font-weight: 600; }
+.ss-title a { color: inherit; text-decoration: none; }
+.ss-title a:hover { text-decoration: underline; }
+.ss-sub { margin: 4px 4px 0; font-size: 12.5px; color: var(--au-silver, #4d4d4d); }
+.ss-price { margin: 6px 0 12px; display: flex; justify-content: center; align-items: baseline; gap: 10px; font-size: 15px; }
+.ss-price s { color: var(--au-silver, #4d4d4d); }
+.ss-price b { color: #0d47a1; }
+html body.public-site-active .sh-theme .ss-add:not(#_a):not(#_b) {
+  margin-top: auto; width: 100%; min-height: 46px; border: 0 !important; border-radius: 0 !important; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 700;
+  background: linear-gradient(110deg, #2196f3, #0d47a1) !important; color: #fff !important; -webkit-text-fill-color: #fff !important;
+  box-shadow: 0 10px 22px rgba(13, 71, 161, 0.25) !important;
+}
+@media (max-width: 1000px) { .ss-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .ss-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
+
+/* Street Art tiles: plain dark titles (the site theme underlines links), section heading aligned like the one above */
+html body.public-site-active .sh-theme .ss-title a:not(#_a):not(#_b) { color: #111 !important; -webkit-text-fill-color: #111 !important; text-decoration: none !important; }
+html body.public-site-active .sh-theme .ss-title a:not(#_a):not(#_b):hover { text-decoration: underline !important; }
+.ss-section, .ss-section .section-heading, .ss-section .section-subheading { text-align: left !important; }
+
+/* delivery strip under Add to cart: order placed -> plane -> at your door (no dates or times) */
+.md-delivery { margin-top: 20px; padding: 16px 18px; background: #eef4ff; border: 1px solid #cfe0ff; text-align: center; }
+.md-delivery-track { display: flex; align-items: center; gap: 12px; }
+.md-delivery-node { display: grid; justify-items: center; gap: 4px; flex: none; min-width: 84px; color: #0d47a1; }
+.md-delivery-node b { font-size: 13px; color: #111; }
+.md-delivery-node small { font-size: 11.5px; }
+.md-delivery-line { position: relative; flex: 1; height: 0; border-top: 2px dashed #1565ff; display: grid; place-items: center; }
+.md-delivery-line svg { position: absolute; top: -12px; background: #eef4ff; padding: 0 6px; width: 34px; height: 24px; color: #1565ff; }
+.md-delivery p { margin: 12px 0 0; font-size: 13.5px; line-height: 1.5; }
+.md-delivery p + p { margin-top: 2px; }
+html body.public-site-active .sh-theme .md-delivery-link:not(#_a):not(#_b) { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; font-weight: 700; font-size: 14px; color: #0d47a1 !important; -webkit-text-fill-color: #0d47a1 !important; }
+
+/* ===== tiles: one per row on phones; "View details" fallback when a piece has no price ===== */
+@media (max-width: 640px) { .ss-grid { grid-template-columns: minmax(0, 1fr) !important; gap: 22px; } .ss-media { aspect-ratio: 4 / 5; } }
+html body.public-site-active .sh-theme a.ss-view:not(#_a):not(#_b) { text-decoration: none !important; }
+/* the earlier Magic Poster card rules (rounded, padded, fixed-width gallery) no longer apply: those cards are gone */
+
+.md-price-note p { margin: 0 0 2px; }
+
+/* Card / detail chips set from the admin (label + tone) and the computed "Save ₹X" chip */
+.ss-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 12px 4px 0; }
+.ss-badge { display: inline-flex; align-items: center; padding: 5px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.2; }
+.ss-badge.tone-gold { background: #ffc107; color: #1a1a1a; }
+.ss-badge.tone-dark { background: #111; color: #ffc107; }
+.ss-badge.tone-green { background: #12a05b; color: #fff; }
+.ss-badge.tone-blue { background: #1565ff; color: #fff; }
+.md-pills .ss-badge { align-self: center; }
+
+/* Heart buttons (card corner + detail title). The site theme restyles every button, so these are forced. */
+.ss-like { position: absolute; top: 10px; right: 10px; }
+html body.public-site-active .sh-theme .ss-like:not(#_a):not(#_b),
+html body.public-site-active .sh-theme .md-like:not(#_a):not(#_b) {
+  display: inline-flex !important; align-items: center !important; gap: 5px !important;
+  background: rgba(255, 255, 255, 0.94) !important; color: #444 !important; -webkit-text-fill-color: #444 !important;
+  border: 1px solid rgba(17, 17, 17, 0.12) !important; border-radius: 999px !important;
+  padding: 7px 11px !important; min-height: 0 !important; width: auto !important; height: auto !important;
+  font-size: 12.5px !important; font-weight: 700 !important; line-height: 1 !important; cursor: pointer !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12) !important; text-transform: none !important; letter-spacing: 0 !important;
+}
+html body.public-site-active .sh-theme .ss-like:not(#_a):not(#_b):hover,
+html body.public-site-active .sh-theme .md-like:not(#_a):not(#_b):hover { background: #fff !important; color: #e0245e !important; -webkit-text-fill-color: #e0245e !important; }
+html body.public-site-active .sh-theme .ss-like.is-on:not(#_a):not(#_b),
+html body.public-site-active .sh-theme .md-like.is-on:not(#_a):not(#_b) { color: #e0245e !important; -webkit-text-fill-color: #e0245e !important; border-color: rgba(224, 36, 94, 0.35) !important; }
+html body.client-dashboard-active .ss-like:not(#_a):not(#_b),
+html body.client-dashboard-active .md-like:not(#_a):not(#_b) {
+  display: inline-flex !important; align-items: center !important; gap: 5px !important;
+  background: rgba(255, 255, 255, 0.94) !important; color: #444 !important; -webkit-text-fill-color: #444 !important;
+  border: 1px solid rgba(17, 17, 17, 0.12) !important; border-radius: 999px !important;
+  padding: 7px 11px !important; min-height: 0 !important; width: auto !important; height: auto !important;
+  font-size: 12.5px !important; font-weight: 700 !important; line-height: 1 !important; cursor: pointer !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12) !important; text-transform: none !important; letter-spacing: 0 !important;
+}
+html body.client-dashboard-active .ss-like:not(#_a):not(#_b):hover,
+html body.client-dashboard-active .md-like:not(#_a):not(#_b):hover { background: #fff !important; color: #e0245e !important; -webkit-text-fill-color: #e0245e !important; }
+html body.client-dashboard-active .ss-like.is-on:not(#_a):not(#_b),
+html body.client-dashboard-active .md-like.is-on:not(#_a):not(#_b) { color: #e0245e !important; -webkit-text-fill-color: #e0245e !important; border-color: rgba(224, 36, 94, 0.35) !important; }
+.ss-like svg, .md-like svg { flex-shrink: 0; }
+.md-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.md-title-row .md-title { margin: 0; flex: 1; min-width: 0; }
+.ss-media-wrap { position: relative; }
+
+/* "What is in the pack": a small picture of the panels, the name + size, and the quantity */
+.md-pack-row { justify-content: flex-start; }
+.md-pack-name { flex: 1; min-width: 0; }
+.md-pack-total-label { flex: 1; }
+.md-pack-qty { margin-left: auto; font-size: 15px; }
+.md-pack-ico { display: inline-flex; align-items: center; gap: 2px; width: 62px; flex-shrink: 0; }
+.md-pack-ico i { display: block; flex: 1; max-width: 18px; height: 24px; background: #c9cfdb; border-radius: 1px; }
+.md-pack-ico i:only-child { max-width: 14px; height: 24px; }
+
+
+/* ===== breathing room: the theme squeezed heading margins and line height, so headings touched the text under them ===== */
+html body.public-site-active .sh-theme .md-page .md-section h2 { margin: 0 0 20px !important; line-height: 1.3 !important; letter-spacing: -0.01em !important; font-size: 24px; }
+html body.public-site-active .sh-theme .md-page .md-scan h2 { margin: 6px 0 14px !important; }
+html body.public-site-active .sh-theme .md-page .md-title { margin: 0 0 12px !important; line-height: 1.2 !important; letter-spacing: -0.015em !important; }
+html body.public-site-active .sh-theme .md-page .md-section { margin-top: 64px; }
+html body.public-site-active .sh-theme .md-page .md-top + .md-section, html body.public-site-active .sh-theme .md-page .md-top + * { margin-top: 56px; }
+.md-page .md-eyebrow { margin-bottom: 12px; }
+.md-page .md-lead { margin: 0 0 12px; line-height: 1.65; }
+.md-page .md-steps { margin-top: 20px; gap: 18px; }
+.md-page .md-steps li { gap: 16px; }
+.md-page .md-open-camera { margin-top: 22px; }
+.md-page .md-scan-tip { margin-top: 14px; }
+.md-page .md-price { margin: 14px 0 6px; }
+.md-page .md-price-note { margin: 0 0 22px; line-height: 1.55; }
+.md-page .md-pills { margin-bottom: 18px; }
+.md-page .md-list { line-height: 1.8; }
+.md-page .md-section p { margin-bottom: 12px; }
+@media (max-width: 860px) {
+  html body.public-site-active .sh-theme .md-page .md-section { margin-top: 48px; }
+  html body.public-site-active .sh-theme .md-page .md-section h2 { font-size: 21px; }
+}

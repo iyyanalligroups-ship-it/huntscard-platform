@@ -13,6 +13,7 @@ import Seo from './components/Seo.jsx';
 import LandingPage from './pages/LandingPage.jsx';
 import { LANDING_PAGES } from './landingPages.js';
 import MagicArt from './pages/MagicArt.jsx';
+import MagicPosterDetail from './pages/MagicPosterDetail.jsx';
 import MagicPosterCart from './pages/MagicPosterCart.jsx';
 import Faq from './pages/Faq.jsx';
 import AboutUs from './pages/AboutUs.jsx';
@@ -29,10 +30,12 @@ const ForgotPassword = lazy(() => import('./pages/ForgotPassword.jsx'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword.jsx'));
 const ChangePassword = lazy(() => import('./pages/ChangePassword.jsx'));
 const Impersonate = lazy(() => import('./pages/Impersonate.jsx'));
+const LikedPosters = lazy(() => import('./pages/LikedPosters.jsx'));
 const Layout = lazy(() => import('./components/Layout.jsx'));
 const DashboardHome = lazy(() => import('./pages/DashboardHome.jsx'));
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
 const Profile = lazy(() => import('./pages/Profile.jsx'));
+const ZingConfigure = lazy(() => import('./pages/ZingConfigure.jsx'));
 const Track = lazy(() => import('./pages/Track.jsx'));
 const Settings = lazy(() => import('./pages/Settings.jsx'));
 const PrivacyConsent = lazy(() => import('./pages/PrivacyConsent.jsx'));
@@ -41,6 +44,7 @@ const SupportTickets = lazy(() => import('./pages/SupportTickets.jsx'));
 const Notifications = lazy(() => import('./pages/Notifications.jsx'));
 const ArLayout = lazy(() => import('./pages/ArLayout.jsx'));
 const Contacts = lazy(() => import('./pages/Contacts.jsx'));
+const TapHistory = lazy(() => import('./pages/TapHistory.jsx'));
 const Appointments = lazy(() => import('./pages/Appointments.jsx'));
 const PublicProfile = lazy(() => import('./pages/PublicProfile.jsx'));
 const MagicBusinessCard = lazy(() => import('./pages/MagicBusinessCard.jsx'));
@@ -133,8 +137,11 @@ function CameraShell({ title, children }) {
   );
 }
 
+// A visitor who is not logged in is sent to the login page, which remembers where they were going
+// (state.from) and takes them there after they log in.
 function RequireAuth({ children }) {
-  if (!isLoggedIn()) return <Navigate to="/login" replace />;
+  const location = useLocation();
+  if (!isLoggedIn()) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   return children;
 }
 
@@ -260,6 +267,8 @@ export default function App() {
         <Route path="catalog" element={<Catalog />} />
         <Route path="contact" element={<ContactUs />} />
         <Route path="magic-art" element={<MagicArt />} />
+        <Route path="magic-art/:id" element={<MagicPosterDetail kind="magic" />} />
+        <Route path="street-art/:id" element={<MagicPosterDetail kind="street" />} />
         <Route path="magic-poster-cart" element={<MagicPosterCart />} />
         <Route path="faq" element={<Faq />} />
         <Route path="about" element={<AboutUs />} />
@@ -381,12 +390,15 @@ export default function App() {
           }
         />
         <Route path="magic-business-card" element={<Lazy><MagicBusinessCard /></Lazy>} />
+        <Route path="tap-history" element={<Lazy><TapHistory /></Lazy>} />
         <Route path="appointments" element={<Lazy><Appointments /></Lazy>} />
         <Route path="profile" element={<Lazy><Dashboard /></Lazy>} />
         <Route path="settings" element={<Lazy><Profile /></Lazy>} />
+        <Route path="zing" element={<Lazy><ZingConfigure /></Lazy>} />
         <Route path="ar-layout" element={<Lazy><ArLayout /></Lazy>} />
         <Route path="upgrade" element={<Shop />} />
         <Route path="track" element={<Lazy><Track /></Lazy>} />
+        <Route path="liked" element={<Lazy><LikedPosters /></Lazy>} />
         <Route path="magic-poster-orders" element={<Navigate to="/dashboard/upgrade?history=poster" replace />} />
         <Route path="account-settings" element={<Lazy><Settings /></Lazy>} />
         <Route path="privacy" element={<Lazy><PrivacyConsent /></Lazy>} />

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Box, Film, Minus, Plus, Save } from 'lucide-react';
+import { Box, Film, Minus, Plus, RotateCcw, Save } from 'lucide-react';
 import { api, API_URL } from '../api.js';
 import ArScanPreview from '../components/ArScanPreview.jsx';
+import StepValueInput from '../components/StepValueInput.jsx';
+import MagicThemePicker from '../components/MagicThemePicker.jsx';
 import ArModelPreview from '../components/ArModelPreview.jsx';
 import { clampHeight } from '../lib/arProjection.js';
 
@@ -31,6 +33,30 @@ import { clampHeight } from '../lib/arProjection.js';
  * needs to be recognizable; the card's own design/color can be anything.
  */
 
+// One "label, -, value, +" row -- shared shape for every rotation/
+// height/scale control below so they all read the same way.
+function ControlRow({ label, current, suffix = '', decimals = 0, onAdjust, step, resetTo = 0, decrementDisabled, incrementDisabled }) {
+  const onDecrement = () => onAdjust(-step);
+  const onIncrement = () => onAdjust(step);
+  return (
+    <div className="mbc-ctrl-card">
+      <span className="mbc-ctrl-label" title={label}>{label}</span>
+      <div className="mbc-stepper">
+        <button type="button" className="mbc-step-btn" onClick={onDecrement} disabled={decrementDisabled} aria-label={`Decrease ${label}`}>
+          <Minus size={15} strokeWidth={2.5} />
+        </button>
+        <StepValueInput label={label} value={current} suffix={suffix} decimals={decimals} onSet={(n) => onAdjust(n - current)} />
+        <button type="button" className="mbc-step-btn" onClick={onIncrement} disabled={incrementDisabled} aria-label={`Increase ${label}`}>
+          <Plus size={15} strokeWidth={2.5} />
+        </button>
+      </div>
+      <button type="button" className="mbc-step-btn mbc-reset" disabled={Number(current) === resetTo} title={`Reset to ${resetTo}${suffix}`} aria-label={`Reset ${label}`} onClick={() => onAdjust(resetTo - current)}>
+        <RotateCcw size={14} strokeWidth={2.5} />
+      </button>
+    </div>
+  );
+}
+
 export default function ArLayout() {
   const [profile, setProfile] = useState(null);
   // This client's own physical cards (see backend/models/Card.js) -- a
@@ -41,6 +67,8 @@ export default function ArLayout() {
   const [cards, setCards] = useState(null);
   const [selectedCardNumber, setSelectedCardNumber] = useState(null);
   const [layout, setLayout] = useState(null);
+  const [themeSaving, setThemeSaving] = useState(false);
+  const [themeError, setThemeError] = useState('');
   const [arComponents, setArComponents] = useState([]); // AR-flagged attributes (AttributeDefinition.arComponent) -- extra AR Layout panel elements
   const [error, setError] = useState('');
   const [saveStatus, setSaveStatus] = useState('');
@@ -250,6 +278,23 @@ export default function ArLayout() {
     );
   }
 
+  // The button style saves the moment it is tapped (separately from the Save button, which stores positions).
+  async function chooseButtonTheme(theme) {
+    if (theme === (layout?.buttonTheme || 'classic')) return;
+    const before = layout?.buttonTheme || 'classic';
+    setThemeError('');
+    setThemeSaving(true);
+    setLayout((prev) => ({ ...prev, buttonTheme: theme }));
+    try {
+      await api.saveMyArLayout({ buttonTheme: theme }, selectedCardNumber);
+    } catch (err) {
+      setLayout((prev) => ({ ...prev, buttonTheme: before }));
+      setThemeError(err.message || 'Could not save the button style.');
+    } finally {
+      setThemeSaving(false);
+    }
+  }
+
   if (error && !profile) {
     return <div className="error-banner">{error}</div>;
   }
@@ -361,24 +406,6 @@ export default function ArLayout() {
     cursor: 'pointer',
   };
 
-  // One "label, -, value, +" row -- shared shape for every rotation/
-  // height/scale control below so they all read the same way.
-  function ControlRow({ label, value, onDecrement, onIncrement, decrementDisabled, incrementDisabled }) {
-    return (
-      <div className="mbc-ctrl-card">
-        <span className="mbc-ctrl-label" title={label}>{label}</span>
-        <div className="mbc-stepper">
-          <button type="button" className="mbc-step-btn" onClick={onDecrement} disabled={decrementDisabled} aria-label={`Decrease ${label}`}>
-            <Minus size={15} strokeWidth={2.5} />
-          </button>
-          <span className="mbc-step-value">{value}</span>
-          <button type="button" className="mbc-step-btn" onClick={onIncrement} disabled={incrementDisabled} aria-label={`Increase ${label}`}>
-            <Plus size={15} strokeWidth={2.5} />
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   const hasVideoContent = Boolean(profile?.arBannerUrl || profile?.arVideoUrl);
   const hasModel = Boolean(profile?.arModelUrl);
@@ -393,6 +420,15 @@ export default function ArLayout() {
         you can move here. Drag anything else, in either preview below, to where you want it to float relative
         to that QR; orbit either preview (drag empty space) to check the arrangement from any angle.
       </p>
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <p style={{ margin: '0 0 8px', fontWeight: 700 }}>Button style</p>
+        <p className="hint" style={{ margin: '0 0 12px' }}>
+          Pick the look of the buttons that float with your card in the AR scan. It is saved the moment you tap one. Every style except Classic shows just the logo, and Social becomes one button per platform.
+        </p>
+        <MagicThemePicker value={layout?.buttonTheme} onChoose={chooseButtonTheme} disabled={themeSaving} />
+        {themeError ? <p className="error" style={{ marginTop: 8 }}>{themeError}</p> : null}
+      </div>
 
       <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start', marginTop: 20 }}>
         <div style={{ flex: '1 1 320px', minWidth: 260, maxWidth: 420 }}>
@@ -447,37 +483,43 @@ export default function ArLayout() {
               <h4 className="mbc-ctrl-title"><Box size={16} /> 3D Model controls</h4>
               <ControlRow
                 label="Rotate left/right"
-                value={`${Math.round(layout.modelRotationY ?? 0)}°`}
-                onDecrement={() => adjustModelRotation('y', -ROTATE_STEP)}
-                onIncrement={() => adjustModelRotation('y', ROTATE_STEP)}
+                current={Math.round(layout.modelRotationY ?? 0)}
+                suffix="°"
+                step={ROTATE_STEP}
+                onAdjust={(d) => adjustModelRotation('y', d)}
               />
               <ControlRow
                 label="Rotate up/down"
-                value={`${Math.round(layout.modelRotationX ?? 0)}°`}
-                onDecrement={() => adjustModelRotation('x', -ROTATE_STEP)}
-                onIncrement={() => adjustModelRotation('x', ROTATE_STEP)}
+                current={Math.round(layout.modelRotationX ?? 0)}
+                suffix="°"
+                step={ROTATE_STEP}
+                onAdjust={(d) => adjustModelRotation('x', d)}
                 decrementDisabled={(layout.modelRotationX ?? 0) <= -90}
                 incrementDisabled={(layout.modelRotationX ?? 0) >= 90}
               />
               <ControlRow
                 label="Roll"
-                value={`${Math.round(layout.modelRotationZ ?? 0)}°`}
-                onDecrement={() => adjustModelRotation('z', -ROTATE_STEP)}
-                onIncrement={() => adjustModelRotation('z', ROTATE_STEP)}
+                current={Math.round(layout.modelRotationZ ?? 0)}
+                suffix="°"
+                step={ROTATE_STEP}
+                onAdjust={(d) => adjustModelRotation('z', d)}
               />
               <ControlRow
                 label="Height off card"
-                value={`${layout.model?.z ?? 0}%`}
-                onDecrement={() => adjustModelHeight(-HEIGHT_STEP)}
-                onIncrement={() => adjustModelHeight(HEIGHT_STEP)}
+                current={layout.model?.z ?? 0}
+                suffix="%"
+                step={HEIGHT_STEP}
+                onAdjust={(d) => adjustModelHeight(d)}
                 decrementDisabled={(layout.model?.z ?? 0) <= 0}
                 incrementDisabled={(layout.model?.z ?? 0) >= 100}
               />
               <ControlRow
                 label="Size"
-                value={(layout.modelScale ?? 1).toFixed(1)}
-                onDecrement={() => adjustModelScale(-SCALE_STEP)}
-                onIncrement={() => adjustModelScale(SCALE_STEP)}
+                current={layout.modelScale ?? 1}
+                decimals={1}
+                step={SCALE_STEP}
+                resetTo={1}
+                onAdjust={(d) => adjustModelScale(d)}
                 decrementDisabled={(layout.modelScale ?? 1) <= MODEL_SCALE_MIN}
                 incrementDisabled={(layout.modelScale ?? 1) >= MODEL_SCALE_MAX}
               />
@@ -489,45 +531,53 @@ export default function ArLayout() {
               <h4 className="mbc-ctrl-title"><Film size={16} /> AR Video / Photo controls</h4>
               <ControlRow
                 label="Rotate left/right"
-                value={`${Math.round(layout.videoRotationY ?? 0)}°`}
-                onDecrement={() => adjustVideoRotation('y', -ROTATE_STEP)}
-                onIncrement={() => adjustVideoRotation('y', ROTATE_STEP)}
+                current={Math.round(layout.videoRotationY ?? 0)}
+                suffix="°"
+                step={ROTATE_STEP}
+                onAdjust={(d) => adjustVideoRotation('y', d)}
               />
               <ControlRow
                 label="Rotate up/down"
-                value={`${Math.round(layout.videoRotationX ?? 0)}°`}
-                onDecrement={() => adjustVideoRotation('x', -ROTATE_STEP)}
-                onIncrement={() => adjustVideoRotation('x', ROTATE_STEP)}
+                current={Math.round(layout.videoRotationX ?? 0)}
+                suffix="°"
+                step={ROTATE_STEP}
+                onAdjust={(d) => adjustVideoRotation('x', d)}
                 decrementDisabled={(layout.videoRotationX ?? 0) <= -90}
                 incrementDisabled={(layout.videoRotationX ?? 0) >= 90}
               />
               <ControlRow
                 label="Roll"
-                value={`${Math.round(layout.videoRotationZ ?? 0)}°`}
-                onDecrement={() => adjustVideoRotation('z', -ROTATE_STEP)}
-                onIncrement={() => adjustVideoRotation('z', ROTATE_STEP)}
+                current={Math.round(layout.videoRotationZ ?? 0)}
+                suffix="°"
+                step={ROTATE_STEP}
+                onAdjust={(d) => adjustVideoRotation('z', d)}
               />
               <ControlRow
                 label="Height off card"
-                value={`${layout.video?.z ?? 0}%`}
-                onDecrement={() => adjustVideoHeight(-HEIGHT_STEP)}
-                onIncrement={() => adjustVideoHeight(HEIGHT_STEP)}
+                current={layout.video?.z ?? 0}
+                suffix="%"
+                step={HEIGHT_STEP}
+                onAdjust={(d) => adjustVideoHeight(d)}
                 decrementDisabled={(layout.video?.z ?? 0) <= 0}
                 incrementDisabled={(layout.video?.z ?? 0) >= 100}
               />
               <ControlRow
                 label="Width"
-                value={(layout.videoScaleX ?? 1).toFixed(1)}
-                onDecrement={() => adjustVideoScale('x', -SCALE_STEP)}
-                onIncrement={() => adjustVideoScale('x', SCALE_STEP)}
+                current={layout.videoScaleX ?? 1}
+                decimals={1}
+                step={SCALE_STEP}
+                resetTo={1}
+                onAdjust={(d) => adjustVideoScale('x', d)}
                 decrementDisabled={(layout.videoScaleX ?? 1) <= VIDEO_SCALE_MIN}
                 incrementDisabled={(layout.videoScaleX ?? 1) >= VIDEO_SCALE_MAX}
               />
               <ControlRow
                 label="Height"
-                value={(layout.videoScaleY ?? 1).toFixed(1)}
-                onDecrement={() => adjustVideoScale('y', -SCALE_STEP)}
-                onIncrement={() => adjustVideoScale('y', SCALE_STEP)}
+                current={layout.videoScaleY ?? 1}
+                decimals={1}
+                step={SCALE_STEP}
+                resetTo={1}
+                onAdjust={(d) => adjustVideoScale('y', d)}
                 decrementDisabled={(layout.videoScaleY ?? 1) <= VIDEO_SCALE_MIN}
                 incrementDisabled={(layout.videoScaleY ?? 1) >= VIDEO_SCALE_MAX}
               />

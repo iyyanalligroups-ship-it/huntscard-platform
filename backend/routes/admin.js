@@ -21,6 +21,9 @@ const MagicPosterOrder = require('../models/MagicPosterOrder');
 const { buildInvoicePdf, normalizeCardInvoiceOrder } = require('../utils/invoice');
 const ClientAddress = require('../models/ClientAddress');
 const StreetArt = require('../models/StreetArt');
+const { applyPackFields, serializePack } = require('../utils/packInfo');
+const { cleanTopRibbon, publicTopRibbon } = require('../utils/topRibbon');
+const { cleanPageContent, publicPageContent, DEFAULT_FAQS } = require('../utils/magicPosterPage');
 const MagicBusinessCard = require('../models/MagicBusinessCard');
 const AttributeDefinition = require('../models/AttributeDefinition');
 const CardRequest = require('../models/CardRequest');
@@ -135,7 +138,7 @@ const uploadCatalogEntryImages = multer({
 // a per-attribute-key slot, not just a per-section one).
 async function getValidArIconKeys() {
   const customSections = await AttributeDefinition.distinct('section');
-  const arComponentKeys = await AttributeDefinition.distinct('key', { active: true, arComponent: true });
+  const arComponentKeys = await AttributeDefinition.distinct('key', { active: true, fieldType: { $in: ['url', 'phone', 'email'] } });
   return new Set(['video', 'contact', 'portfolio', 'social', 'huntsworld', ...customSections, ...arComponentKeys]);
 }
 
@@ -206,6 +209,7 @@ router.get('/site-settings', requireAdmin, async (req, res) => {
       homeTheme: doc?.homeTheme || 'default',
       deliveryFee: doc?.deliveryFee ?? 0,
       gstPercent: doc?.gstPercent ?? 0,
+      topRibbon: publicTopRibbon(doc?.topRibbon),
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -242,9 +246,65 @@ router.patch('/site-settings', requireAdmin, async (req, res) => {
     update.gstPercent = pct;
   }
 
+  const unset = {};
+  if (req.body.topRibbon !== undefined) {
+    const { value, error } = cleanTopRibbon(req.body.topRibbon);
+    if (error) return res.status(400).json({ error });
+    for (const [key, v] of Object.entries(value)) {
+      if (v === null) unset[`topRibbon.${key}`] = '';
+      else update[`topRibbon.${key}`] = v;
+    }
+  }
+
   try {
-    const doc = await SiteSetting.findOneAndUpdate({ key: 'global' }, update, { upsert: true, new: true });
-    res.json({ homeTheme: doc.homeTheme, deliveryFee: doc.deliveryFee ?? 0, gstPercent: doc.gstPercent ?? 0 });
+    const op = Object.keys(unset).length ? { $set: update, $unset: unset } : update;
+    const doc = await SiteSetting.findOneAndUpdate({ key: 'global' }, op, { upsert: true, new: true });
+    res.json({ homeTheme: doc.homeTheme, deliveryFee: doc.deliveryFee ?? 0, gstPercent: doc.gstPercent ?? 0, topRibbon: publicTopRibbon(doc.topRibbon) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/admin/poster-stats -- per poster over the last WINDOW_DAYS days: page opens, "Add to cart" presses and units
+// sold (paid orders), plus the popularity score the automatic badges use. Keyed by poster id.
+router.get('/poster-stats', requireAdmin, async (req, res) => {
+  try {
+    const { WINDOW_DAYS, WEIGHTS, loadStats, score } = require('../utils/posterStats');
+    const stats = await loadStats({ fresh: true });
+    const out = {};
+    for (const [id, s] of stats) out[id] = { ...s, score: score(s) };
+    res.json({ windowDays: WINDOW_DAYS, weights: WEIGHTS, stats: out });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET/PUT /api/admin/magic-poster-page -- the admin-editable text on the Magic Poster / Street Art detail page
+// (see utils/magicPosterPage.js). PUT replaces only the fields sent; an empty text falls back to the built-in text.
+router.get('/magic-poster-page', requireAdmin, async (req, res) => {
+  try {
+    const doc = await SiteSetting.findOne({ key: 'global' });
+    // faqs: the saved list, or null while the built-in questions are in use; defaultFaqs: what to start editing from
+    res.json({ ...publicPageContent(doc?.magicPosterPage), faqs: Array.isArray(doc?.magicPosterPage?.faqs) ? publicPageContent(doc.magicPosterPage).faqs : null, defaultFaqs: DEFAULT_FAQS });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/magic-poster-page', requireAdmin, async (req, res) => {
+  const { value, error } = cleanPageContent(req.body);
+  if (error) return res.status(400).json({ error });
+  try {
+    const update = { updatedBy: req.admin?.email || 'unknown' };
+    const unset = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v === null) unset[`magicPosterPage.${k}`] = '';
+      else update[`magicPosterPage.${k}`] = v;
+    }
+    const ops = { $set: update };
+    if (Object.keys(unset).length) ops.$unset = unset;
+    const doc = await SiteSetting.findOneAndUpdate({ key: 'global' }, ops, { upsert: true, new: true });
+    res.json({ ...publicPageContent(doc.magicPosterPage), faqs: Array.isArray(doc.magicPosterPage?.faqs) ? publicPageContent(doc.magicPosterPage).faqs : null, defaultFaqs: DEFAULT_FAQS });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -3416,6 +3476,7 @@ function serializeMagicArt(doc) {
     weightGrams: doc.weightGrams,
     modelUrl: doc.modelUrl,
     modelType: doc.modelType,
+    ...serializePack(doc),
     overlays: (doc.overlays || []).map((o) => ({
       _id: o._id,
       label: o.label,
@@ -3476,6 +3537,8 @@ router.patch('/magic-art/:id', requireAdmin, async (req, res) => {
       }
       doc.weightGrams = grams;
     }
+    const packError = applyPackFields(doc, req.body);
+    if (packError) return res.status(400).json({ error: packError });
     doc.updatedBy = req.admin?.email || 'unknown';
     await doc.save();
     res.json(serializeMagicArt(doc));
@@ -3764,6 +3827,10 @@ function serializeStreetArt(doc) {
     imageUrl: doc.imageUrl,
     imageWidth: doc.imageWidth,
     imageHeight: doc.imageHeight,
+    priceAmount: doc.priceAmount,
+    discountPriceAmount: doc.discountPriceAmount,
+    weightGrams: doc.weightGrams,
+    ...serializePack(doc),
     overlays: (doc.overlays || []).map((o) => ({
       _id: o._id,
       label: o.label,
@@ -3810,6 +3877,21 @@ router.patch('/street-art/:id', requireAdmin, async (req, res) => {
     if (req.body.name !== undefined) doc.name = req.body.name;
     if (req.body.description !== undefined) doc.description = req.body.description;
     if (req.body.location !== undefined) doc.location = req.body.location;
+    if (req.body.priceAmount !== undefined) {
+      doc.priceAmount = req.body.priceAmount === '' || req.body.priceAmount === null ? null : Number(req.body.priceAmount);
+    }
+    if (req.body.discountPriceAmount !== undefined) {
+      doc.discountPriceAmount = req.body.discountPriceAmount === '' || req.body.discountPriceAmount === null ? null : Number(req.body.discountPriceAmount);
+    }
+    if (req.body.weightGrams !== undefined) {
+      const grams = Number(req.body.weightGrams);
+      if (!Number.isFinite(grams) || grams <= 0) {
+        return res.status(400).json({ error: 'weightGrams must be a positive number' });
+      }
+      doc.weightGrams = grams;
+    }
+    const packError = applyPackFields(doc, req.body);
+    if (packError) return res.status(400).json({ error: packError });
     doc.updatedBy = req.admin?.email || 'unknown';
     await doc.save();
     res.json(serializeStreetArt(doc));

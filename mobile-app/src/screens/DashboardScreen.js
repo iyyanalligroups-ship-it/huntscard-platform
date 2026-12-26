@@ -2,13 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
-import * as Sharing from 'expo-sharing';
 import { Share } from 'react-native';
 import { api, publicUrl, resolveAssetUrl, WEB_URL } from '../api/client.js';
 import CardPreview from '../components/CardPreview.js';
 import { Glyph } from '../components/Glyph.js';
 import { Button, Card, Loading, Message, Pill, Screen, SelectField } from '../components/ui.js';
-import { downloadAndShare } from '../lib/files.js';
 import { capitalize, cardAspect } from '../lib/format.js';
 import { getDeviceSafetyStatus } from '../native/deviceSafety.js';
 import { evaluateChecks } from '../lib/deviceSafetyChecks.js';
@@ -59,7 +57,7 @@ export default function DashboardScreen({ navigation }) {
   // anything, so poll for it exactly like the website's dashboard does.
   useFocusEffect(useCallback(() => {
     const timer = setInterval(() => {
-      api.getProfile().then((fresh) => setProfile((prev) => (prev ? { ...prev, tapCount: fresh.tapCount } : fresh))).catch(() => {});
+      api.getProfile().then((fresh) => setProfile((prev) => (prev ? { ...prev, tapCount: fresh.tapCount, tapNfc: fresh.tapNfc, tapQr: fresh.tapQr, tapLink: fresh.tapLink } : fresh))).catch(() => {});
     }, TAP_COUNT_POLL_MS);
     return () => clearInterval(timer);
   }, []));
@@ -84,19 +82,15 @@ export default function DashboardScreen({ navigation }) {
 
   function flashToast(message) { setToast(message); setTimeout(() => setToast(''), 2600); }
 
+  // Zing shares the profile link (never the .vcf file): the share sheet shows the page address, and whoever gets it opens the profile.
   async function handleZing() {
     if (!profile?.clientId || zing === 'busy') return;
     setZing('busy');
     const shareUrl = `${WEB_URL}/c/${profile.clientId}`;
     try {
-      let shared = false;
-      if (await Sharing.isAvailableAsync()) {
-        try {
-          await downloadAndShare({ url: publicUrl(`/api/public/vcard/${profile.clientId}`), filename: `${profile.fullName || 'contact'}.vcf`, mimeType: 'text/vcard', dialogTitle: `${profile.fullName} — HuntsTAG` });
-          shared = true;
-        } catch { /* fall back to sharing the link below */ }
-      }
-      if (!shared) await Share.share({ title: `${profile.fullName} — HuntsTAG`, message: `${profile.fullName} — HuntsTAG\n${shareUrl}`, url: shareUrl });
+      const title = `${profile.fullName || 'My profile'} — HuntsTAG`;
+      const result = await Share.share({ title, message: `${title}\n${shareUrl}`, url: shareUrl });
+      if (result.action === Share.dismissedAction) { setZing('idle'); return; } // closed the share sheet: not a failure
       setZing('success');
     } catch {
       flashToast('Could not share'); setZing('fail');
@@ -127,7 +121,7 @@ export default function DashboardScreen({ navigation }) {
   const R = 84; const C = 2 * Math.PI * R;
 
   const kpis = [
-    { label: 'Card taps', value: profile?.tapCount ?? 0, sub: 'Times your card was opened', icon: 'eye', color: colors.holoCyan, live: true },
+    { label: 'Card taps', value: profile?.tapCount ?? 0, sub: `Card ${profile?.tapNfc ?? 0} · QR ${profile?.tapQr ?? 0} · Link ${profile?.tapLink ?? 0}`, icon: 'eye', color: colors.holoCyan, live: true, to: 'Tap History' }, // every way the page was opened is in the total
     { label: 'Your plan', value: planLabel, sub: profile?.paid ? 'Paid' : 'Not purchased yet', icon: 'card', color: '#4f8ef7' },
     { label: 'Order status', value: statusLabel, sub: profile?.trackingId ? `Tracking ${profile.trackingId}` : 'Full details on Track', icon: 'truck', color: '#f5a524' },
     { label: 'Profile complete', value: `${pct}%`, sub: `${totalFilled} of ${totalFields} fields filled`, icon: 'badgeCheck', color: '#22c58b' },
@@ -169,12 +163,13 @@ export default function DashboardScreen({ navigation }) {
     {toast ? <Text style={styles.toast}>{toast}</Text> : null}
 
     <View style={styles.kpis}>
-      {kpis.map((k) => <Card key={k.label} style={styles.kpi}>
+      {kpis.map((k) => <Pressable key={k.label} disabled={!k.to} onPress={() => navigation.navigate(k.to)} style={styles.kpi}><Card style={{ gap: 4, padding: 14 }}>
         <View style={[styles.kpiChip, { backgroundColor: `${k.color}22` }]}><Glyph name={k.icon} size={18} color={k.color} /></View>
         <Text style={styles.kpiValue} numberOfLines={1}>{String(k.value)}</Text>
         <Text style={styles.kpiLabel}>{k.label}{k.live ? '  ●' : ''}</Text>
         <Text style={styles.caption} numberOfLines={2}>{k.sub}</Text>
-      </Card>)}
+        {k.to ? <Text style={[styles.caption, { color: colors.holoCyan, fontWeight: '700' }]}>View history →</Text> : null}
+      </Card></Pressable>)}
     </View>
 
     <Card style={{ gap: 14 }}>
@@ -223,7 +218,7 @@ const styles = StyleSheet.create({
   zing: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   zingBtn: { width: 54, height: 54, borderRadius: 27, backgroundColor: colors.holoCyan, alignItems: 'center', justifyContent: 'center' }, zingGlyph: { fontSize: 22, color: '#ffffff', fontWeight: '900' },
   toast: { color: colors.text, backgroundColor: colors.panelRaised, padding: 10, borderRadius: 10, textAlign: 'center', overflow: 'hidden' },
-  kpis: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, kpi: { width: '48%', gap: 4, padding: 14 },
+  kpis: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, kpi: { width: '48%' },
   kpiChip: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   kpiValue: { color: colors.text, fontSize: 20, fontWeight: '900' }, kpiLabel: { color: colors.text, fontSize: 12, fontWeight: '700' },
   donutRow: { flexDirection: 'row', alignItems: 'center', gap: 14 }, donutCenter: { position: 'absolute', left: 0, width: 150, alignItems: 'center' },

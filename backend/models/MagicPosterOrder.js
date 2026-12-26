@@ -7,7 +7,9 @@ const mongoose = require('mongoose');
 // edit must not rewrite what this client actually paid for).
 const magicPosterOrderItemSchema = new mongoose.Schema(
   {
-    magicArtId: { type: mongoose.Schema.Types.ObjectId, ref: 'MagicArt', required: true },
+    // Id of a MagicArt or a StreetArt piece (see `kind`); the order stores a snapshot of name/price, so no ref/populate is needed.
+    magicArtId: { type: mongoose.Schema.Types.ObjectId, required: true },
+    kind: { type: String, enum: ['magic', 'street'], default: 'magic' },
     name: { type: String, trim: true },
     unitPrice: { type: Number, required: true },
     quantity: { type: Number, required: true, min: 1 },

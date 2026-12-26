@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import SafeImage from '../components/SafeImage.js';
 import { useFocusEffect } from '@react-navigation/native';
 import { api, resolveAssetUrl } from '../api/client.js';
@@ -15,11 +15,11 @@ export const MEMBER_MENU = [
   { id: 'workspace', label: 'Workspace', items: [{ name: 'Dashboard', icon: 'dashboard' }] },
   { id: 'account', label: 'Account & connections', items: [
     { name: 'Appointment Requests', icon: 'calendar' }, { name: 'Profile', icon: 'user' },
-    { name: 'Profile Settings', icon: 'edit' }, { name: 'Contacts', icon: 'contacts' }, { name: 'My Activity', icon: 'clock' }] },
+    { name: 'Profile Settings', icon: 'edit' }, { name: 'Zing Configure', icon: 'zap', androidOnly: true }, { name: 'Contacts', icon: 'contacts' }, { name: 'My Activity', icon: 'clock' }] },
   { id: 'studio', label: 'Studio & AR', items: [
     { name: 'AR Layout', icon: 'layers' }, { name: 'Magic Camera', icon: 'magic' }, { name: 'Magic Business Card', icon: 'sparkles' }] },
   { id: 'orders', label: 'Shop & orders', items: [
-    { name: 'Shop', icon: 'bag' }, { name: 'Magic Poster', icon: 'image' }, { name: 'Track Orders', icon: 'truck' }] },
+    { name: 'Shop', icon: 'bag' }, { name: 'Magic Poster', icon: 'image' }, { name: 'Liked Posters', icon: 'heart' }, { name: 'Track Orders', icon: 'truck' }] },
   { id: 'support', label: 'Help & settings', items: [
     { name: 'Chat Support', icon: 'chat' }, { name: 'Raise a Ticket', icon: 'mail' }, { name: 'Settings', icon: 'settings' }, { name: 'Notifications', icon: 'bell' },
     { name: 'Device Protection Check', icon: 'shield' }] },
@@ -50,7 +50,8 @@ export default function MenuScreen({ navigation }) {
     api.getProfile().then(setMe).catch(() => {});
   }, [member]));
 
-  const groups = member ? MEMBER_MENU : PUBLIC_MENU;
+  // Zing Configure (tap to share) exists only in the Android app.
+  const groups = useMemo(() => (member ? MEMBER_MENU : PUBLIC_MENU).map((g) => ({ ...g, items: g.items.filter((i) => !i.androidOnly || Platform.OS === 'android') })), [member]);
   const q = query.trim().toLowerCase();
   const results = useMemo(() => (q ? groups.flatMap((g) => g.items).filter((i) => i.name.toLowerCase().includes(q)) : []), [groups, q]);
   const go = (name) => { setQuery(''); navigation.navigate(name); };

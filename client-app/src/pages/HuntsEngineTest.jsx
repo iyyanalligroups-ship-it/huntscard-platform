@@ -4,6 +4,7 @@ import { Compiler } from 'mind-ar/src/image-target/compiler.js';
 import { Controller } from 'mind-ar/src/image-target/controller.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { arLinkValue } from '../lib/arLink.js';
 
 // "Mark 1" -- isolated experiment, kept fully separate from the real AR
 // system (ArView.jsx / posit.js / arProjection.js), which this page never
@@ -679,7 +680,7 @@ export default function HuntsEngineTest() {
                 const key = s.id.slice('custom:'.length);
                 const def = arComponents.find((c) => c.key === key);
                 if (!def) return null;
-                const href = profile?.customAttributes?.[key];
+                const href = arLinkValue(profile, key);
                 const el = { label: def.label || key, color: '#22d3ee' };
                 const content = pillContent(el, icons?.[key]);
                 return (

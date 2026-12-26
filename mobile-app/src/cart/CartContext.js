@@ -21,7 +21,7 @@ export function CartProvider({ children }) {
     setItems((list) => {
       const existing = list.find((item) => item.magicArtId === piece._id);
       if (existing) return list.map((item) => (item.magicArtId === piece._id ? { ...item, quantity: item.quantity + quantity } : item));
-      return [...list, { magicArtId: piece._id, name: piece.name || '', imageUrl: piece.imageUrl, unitPrice: piece.chargeAmount, quantity }];
+      return [...list, { magicArtId: piece._id, kind: piece.kind === 'street' ? 'street' : 'magic', name: piece.name || '', imageUrl: piece.imageUrl, unitPrice: piece.chargeAmount, quantity }];
     });
   }, []);
 

@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { packFieldsDefinition } = require('../utils/packInfo');
 
 // One positioned video clip on top of a StreetArt piece's base photo -- a
 // mural can need more than one (e.g. each wing of a painted wings mural
@@ -27,9 +28,10 @@ const overlayClipSchema = new mongoose.Schema(
 
 // Admin-managed street art piece -- a real-world mural/wall art photo plus
 // one or more positioned overlay videos, tracked via mind-ar like MagicArt.
-// Deliberately never exposed on any public listing route (see StreetArt
-// routes in admin.js and its absence from public.js) -- discoverable only
-// by scanning the physical wall art with Magic Camera.
+// A piece with no price stays scan-only: the scan list (GET /api/public/
+// street-art) carries no names or prices. A piece that is active, complete
+// and priced is also listed and sold on the Magic Poster page (GET
+// /api/public/street-art/shop).
 const streetArtSchema = new mongoose.Schema(
   {
     name: { type: String, trim: true },
@@ -40,6 +42,13 @@ const streetArtSchema = new mongoose.Schema(
     imageHeight: Number,
     overlays: [overlayClipSchema],
     active: { type: Boolean, default: false },
+    // Selling fields, same convention as MagicArt.js (whole rupees, null
+    // until set; a piece with no price is shown but cannot be bought).
+    priceAmount: { type: Number, default: null },
+    discountPriceAmount: { type: Number, default: null },
+    weightGrams: { type: Number, default: 200 },
+    // Single poster or a set of several -- see utils/packInfo.js.
+    ...packFieldsDefinition,
     updatedBy: { type: String, trim: true },
   },
   { timestamps: true }

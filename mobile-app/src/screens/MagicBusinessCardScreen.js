@@ -7,6 +7,7 @@ import * as Sharing from 'expo-sharing';
 import { api, publicUrl, resolveAssetUrl } from '../api/client.js';
 import CardPreview from '../components/CardPreview.js';
 import { Glyph } from '../components/Glyph.js';
+import { ThemePicker } from '../components/MagicThemeSample.js';
 import { NativeVideo } from '../components/Media.js';
 import { pickMedia } from '../components/MediaUploader.js';
 import { downloadAndShare } from '../lib/files.js';
@@ -77,6 +78,12 @@ export default function MagicBusinessCardScreen({ navigation }) {
     return () => { cancelled = true; };
   }, [card?.imageUrl]));
 
+  const chooseTheme = async (theme) => {
+    if (theme === (card?.buttonTheme || 'classic')) return;
+    const before = card?.buttonTheme || 'classic';
+    setError(''); setCard((p) => ({ ...p, buttonTheme: theme }));
+    try { await api.saveMyMagicButtonTheme(theme, selected); } catch (err) { setCard((p) => ({ ...p, buttonTheme: before })); setError(err.message); }
+  };
   const merge = (updated) => setCard((prev) => ({ ...prev, ...updated }));
   const guard = (key, fn) => async () => { setError(''); setBusy(key); try { await fn(); } catch (err) { setError(err.message); } finally { setBusy(''); } };
 
@@ -205,13 +212,6 @@ export default function MagicBusinessCardScreen({ navigation }) {
       </View>
       <Text style={styles.hint}>{card?.imageUrl ? 'The video is centre-cropped to match your card image. MP4/MOV up to 80MB.' : 'Add the card image first -- the video is cropped to match it.'}</Text>
 
-      <View style={styles.divider} />
-      <Text style={styles.cardTitle}>3D model (optional)</Text>
-      {card?.modelUrl ? <View style={styles.modelBox}><Glyph name="box" size={26} color={colors.holoCyan} /><Text style={styles.text}>3D model uploaded ({card.modelType || 'model'})</Text></View> : null}
-      <View style={styles.btnRow}>
-        <Button compact kind="secondary" icon="upload" title={busy === 'model' ? 'Uploading…' : card?.modelUrl ? 'Replace model' : 'Upload .glb / .fbx'} disabled={busy === 'model'} onPress={chooseModel} />
-        {card?.modelUrl ? <Button compact kind="danger" icon="trash" title="Remove" disabled={busy === 'rmModel'} onPress={removeModel} /> : null}
-      </View>
     </Card>
 
     {card?.imageUrl ? <Card style={{ gap: 12 }}>
@@ -227,6 +227,9 @@ export default function MagicBusinessCardScreen({ navigation }) {
           <Step label="Rotation" value={pos.rotation ?? 0} display={`${pos.rotation ?? 0}°`} onMinus={() => setPos(key, { rotation: ((((pos.rotation ?? 0) - 15 + 180) % 360) + 360) % 360 - 180 })} onPlus={() => setPos(key, { rotation: ((((pos.rotation ?? 0) + 15 + 180) % 360) + 360) % 360 - 180 })} />
         </View>;
       })}
+      <Text style={styles.cardTitle}>Button style</Text>
+      <Text style={styles.hint}>Pick how the buttons look on your card. Every style except Classic shows just the logo -- Social becomes one button per platform. Saved as soon as you tap.</Text>
+      <ThemePicker value={card?.buttonTheme} onChoose={chooseTheme} />
       <Button icon="check" title={busy === 'save' ? 'Saving…' : 'Save positions'} disabled={busy === 'save'} onPress={savePositions} />
       {saveStatus ? <Text style={[styles.hint, { color: colors.holoCyan }]}>{saveStatus}</Text> : null}
     </Card> : null}
@@ -241,6 +244,8 @@ const styles = StyleSheet.create({
   empty: { width: '100%', backgroundColor: '#000', borderRadius: 14, alignItems: 'center', justifyContent: 'center', padding: 12 },
   modelBox: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, backgroundColor: colors.panelRaised },
   component: { gap: 4, padding: 12, borderRadius: 12, backgroundColor: colors.panelRaised }, componentName: { color: colors.holoCyan, fontWeight: '800', marginBottom: 2 },
+  themeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, themeTile: { width: '48%', borderRadius: 12, borderWidth: 2, borderColor: colors.panelBorder, backgroundColor: colors.panelRaised, padding: 8, gap: 6, alignItems: 'center' },
+  themeTileOn: { borderColor: colors.holoCyan }, themeSample: { minHeight: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: '#8a93a8', borderRadius: 8, alignSelf: 'stretch' }, themeName: { color: colors.text, fontSize: 12, fontWeight: '700' },
   step: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2 }, stepLabel: { color: colors.textDim, fontSize: 12, flex: 1 },
   stepBtn: { width: 30, height: 30, borderRadius: 8, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.panelBorder, alignItems: 'center', justifyContent: 'center' }, stepValue: { color: colors.text, width: 48, textAlign: 'center', fontWeight: '700', fontSize: 12 },
 });

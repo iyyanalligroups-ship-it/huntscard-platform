@@ -74,12 +74,13 @@ const GLYPHS = {
   palette2: ['M12 2a10 10 0 1 0 0 20 2 2 0 0 0 2-2c0-.5-.2-1-.5-1.3a2 2 0 0 1 1.4-3.4H17a5 5 0 0 0 5-5C22 6 17.5 2 12 2Z'],
   file: ['M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z', 'M14 2v6h6'],
   clock: [{ circle: [12, 12, 10] }, 'M12 6v6l4 2'],
+  heart: ['M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.3l7.8-7.8 1-1.1a5.5 5.5 0 0 0 0-7.8Z'],
 };
 
-export function Glyph({ name, color = '#0b1630', size = 20, strokeWidth = 1.8 }) {
+export function Glyph({ name, color = '#0b1630', size = 20, strokeWidth = 1.8, fill = 'none' }) {
   const glyph = GLYPHS[name] || GLYPHS.info;
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
       {glyph.map((part, index) => {
         if (typeof part === 'string') return <Path key={index} d={part} />;
         if (part.circle) return <Circle key={index} cx={part.circle[0]} cy={part.circle[1]} r={part.circle[2]} />;

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zing tap-to-share: one AID, the NFC Forum Type 4 Tag application. Category "other": no payment AID, and it never
+     becomes the default payment app. It only answers while the Zing Configure screen is open (see ZingModule). -->
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+  android:description="@string/zing_service_description"
+  android:requireDeviceUnlock="false">
+  <aid-group android:description="@string/zing_aid_group" android:category="other">
+    <aid-filter android:name="D2760000850101" />
+  </aid-group>
+</host-apdu-service>

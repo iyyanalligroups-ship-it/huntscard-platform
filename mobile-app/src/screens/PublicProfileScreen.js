@@ -12,8 +12,6 @@ import { colors } from '../theme/colors.js';
 
 const ACCENTS = [{ id: 'teal', label: 'HuntsTAG Teal', color: '#0d9394' }, { id: 'violet', label: 'Royal Violet', color: '#7367f0' }, { id: 'amber', label: 'Warm Amber', color: '#e58a16' }];
 const BUILTIN = new Set(['contact', 'portfolio', 'social', 'huntsworld']);
-const DEFAULT_TAGS = ['NFC Smart Card', 'HuntsTAG Hologram', 'Instant Tap', 'Digital Bio', 'Verified Contact'];
-const DEV_TAGS = ['JavaScript', 'React', 'Node.js', 'TypeScript', 'APIs & Cloud', 'Clean Architecture'];
 
 function RaiseTicketForm({ clientId, cardNumber }) {
   const [form, setForm] = useState({ name: '', contactNumber: '', issue: '', email: '' });
@@ -52,7 +50,7 @@ function Tile({ icon, tint, type, value, copyLabel, href, onCopy, copied }) {
 }
 
 export default function PublicProfileScreen({ navigation, route }) {
-  const { clientId, cardNumber } = route.params || {};
+  const { clientId, cardNumber, src } = route.params || {};
   const [profile, setProfile] = useState(null);
   const [attributes, setAttributes] = useState([]);
   const [error, setError] = useState('');
@@ -74,9 +72,9 @@ export default function PublicProfileScreen({ navigation, route }) {
   useEffect(() => {
     if (!clientId) { setError('No card specified.'); setLoading(false); return; }
     setLoading(true); setBannerFailed(false);
-    api.getPublicProfile(clientId, cardNumber).then(setProfile).catch((err) => setError(err.message)).finally(() => setLoading(false));
+    api.getPublicProfile(clientId, cardNumber, src).then(setProfile).catch((err) => setError(err.message)).finally(() => setLoading(false));
     api.getAttributeDefinitions().then(setAttributes).catch(() => {});
-  }, [clientId, cardNumber]);
+  }, [clientId, cardNumber, src]);
 
   const flash = useCallback((message, duration = 2200) => { setToast(message); setTimeout(() => setToast(''), duration); }, []);
 
@@ -156,8 +154,8 @@ export default function PublicProfileScreen({ navigation, route }) {
 
   const currentKey = tabs.find((t) => t.key === tab)?.key || 'bio';
   const locationAttr = profile.customAttributes?.address || profile.customAttributes?.map || null;
-  const isDeveloper = /developer|engineer|coder|tech|fullstack|frontend|backend/i.test(`${profile.jobTitle || ''} ${profile.bio || ''}`);
-  const tags = profile.highlights?.length ? profile.highlights : isDeveloper ? DEV_TAGS : DEFAULT_TAGS;
+  // Only the tags the owner typed in Profile Settings; none typed means the section is hidden.
+  const tags = Array.isArray(profile.highlights) ? profile.highlights.map((t) => String(t || '').trim()).filter(Boolean) : [];
   const wa = profile.whatsapp ? profile.whatsapp.replace(/\D/g, '') : '';
   const socials = [
     profile.portfolioUrl && { icon: 'globe', href: profile.portfolioUrl, color: accentColor },
@@ -213,8 +211,10 @@ export default function PublicProfileScreen({ navigation, route }) {
             <View style={styles.bioCard}>
               <Text style={[styles.bioHead, { color: accentColor }]}>About & Vision</Text>
               <Text style={styles.bioText}>{profile.bio || 'Welcome to my digital profile!'}</Text>
-              <Text style={styles.tagsTitle}>EXPERTISE & HIGHLIGHTS</Text>
-              <View style={styles.tags}>{tags.map((tag, i) => <Text key={tag} style={[styles.tag, i % 2 === 0 ? { color: accentColor, borderColor: `${accentColor}66` } : { color: '#cbd5e1', borderColor: 'rgba(255,255,255,0.15)' }]}>#{tag}</Text>)}</View>
+              {tags.length > 0 ? <>
+                <Text style={styles.tagsTitle}>EXPERTISE & HIGHLIGHTS</Text>
+                <View style={styles.tags}>{tags.map((tag, i) => <Text key={tag} style={[styles.tag, i % 2 === 0 ? { color: accentColor, borderColor: `${accentColor}66` } : { color: '#cbd5e1', borderColor: 'rgba(255,255,255,0.15)' }]}>#{tag}</Text>)}</View>
+              </> : null}
             </View>
             <View style={styles.specs}>
               <View style={styles.spec}><Text style={styles.specLabel}>Business</Text><Text style={[styles.specVal, { color: accentColor }]}>HuntsTAG</Text></View>

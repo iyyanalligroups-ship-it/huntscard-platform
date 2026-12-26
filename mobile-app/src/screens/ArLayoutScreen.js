@@ -4,6 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { api, publicUrl, resolveAssetUrl } from '../api/client.js';
 import ArLayoutCanvas from '../components/ArLayoutCanvas.js';
 import { Glyph } from '../components/Glyph.js';
+import { ThemePicker } from '../components/MagicThemeSample.js';
 import { Button, Card, Loading, Message, Screen, Stepper, Tabs, Title } from '../components/ui.js';
 import { downloadAndShare } from '../lib/files.js';
 import { cardAspect } from '../lib/format.js';
@@ -42,6 +43,12 @@ export default function ArLayoutScreen({ navigation }) {
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [selKey, setSelKey] = useState('video');
+  const chooseTheme = async (theme) => {
+    const before = layout?.buttonTheme || 'classic';
+    if (theme === before) return;
+    setError(''); setLayout((p) => ({ ...p, buttonTheme: theme }));
+    try { await api.saveMyArLayout({ buttonTheme: theme }, selected); } catch (err) { setLayout((p) => ({ ...p, buttonTheme: before })); setError(err.message); }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -119,6 +126,11 @@ export default function ArLayoutScreen({ navigation }) {
   return <Screen scrollEnabled={!dragging}>
     <Title subtitle={`Showing the ${card.qrSide === 'back' ? 'back' : 'front'} side where this card's QR is printed. The QR code is the anchor a phone locks onto when scanning -- its position is fixed. Drag anything else to where you want it to float relative to that QR.`}>AR Layout</Title>
     {picker}
+    <Card style={{ gap: 10 }}>
+      <Text style={styles.cardTitle}>Button style</Text>
+      <Text style={styles.hint}>How the buttons look in the AR scan. Every style except Classic shows just the logo. Saved as soon as you tap.</Text>
+      <ThemePicker value={layout?.buttonTheme} onChoose={chooseTheme} />
+    </Card>
     <Card style={{ gap: 10 }} >
       <Text style={styles.cardTitle}>Layout</Text>
       <Text style={styles.hint}>Drag an element to reposition it. Positions are percentages of the card, the same values the website editor uses.</Text>

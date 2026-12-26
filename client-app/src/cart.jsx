@@ -5,7 +5,7 @@ const STORAGE_KEY = 'huntsTAG_magic_poster_cart';
 // A Magic Poster cart, client-side only (localStorage), same convention
 // as api.js's own session storage -- nothing server-side needs to know
 // about a cart until checkout actually starts (see routes/profile.js's
-// /magic-poster/order). Item shape: { magicArtId, name, imageUrl,
+// /magic-poster/order). Item shape: { magicArtId, kind, name, imageUrl,
 // unitPrice, quantity }.
 function loadCart() {
   try {
@@ -48,6 +48,7 @@ export function CartProvider({ children }) {
             ...list,
             {
               magicArtId: piece._id,
+              kind: piece.kind || 'magic', // 'magic' | 'street' -- display only; the server looks the piece up itself
               name: piece.name || '',
               imageUrl: piece.imageUrl,
               unitPrice: piece.chargeAmount,

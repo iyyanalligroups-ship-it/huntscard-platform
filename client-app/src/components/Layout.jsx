@@ -15,6 +15,9 @@ const ICONS = {
   profileSettings: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
   ),
+  zing: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg>
+  ),
   arLayout: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2 3 7l9 5 9-5-9-5Z"/><path d="M3 12l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg>
   ),
@@ -84,6 +87,7 @@ const NAV_GROUPS = [
     items: [
       { to: '/dashboard/profile', label: 'Profile', icon: 'profile' },
       { to: '/dashboard/settings', label: 'Profile Settings', icon: 'profileSettings' },
+      { to: '/dashboard/zing', label: 'Zing Configure', icon: 'zing' },
       { to: '/dashboard/contacts', label: 'Contacts', icon: 'contacts' },
       { to: '/dashboard/appointments', label: 'Appointment Requests', icon: 'appointments' },
       { to: '/dashboard/activity', label: 'My Activity', icon: 'activity' },
@@ -108,6 +112,7 @@ const NAV_GROUPS = [
     items: [
       { to: '/dashboard/upgrade', label: 'Shop', icon: 'shop' },
       { to: '/dashboard/track', label: 'Track Orders', icon: 'track' },
+      { to: '/dashboard/liked', label: 'Liked Posters', icon: 'magicArt' },
     ],
   },
   {

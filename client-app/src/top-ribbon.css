@@ -1,0 +1,10 @@
+/* ===== Top ribbon: moving announcement line above the header ===== */
+.top-ribbon { position: relative; z-index: 60; overflow: hidden; background: linear-gradient(100deg, #0d47a1, #1565ff 60%, #2196f3); color: #fff; }
+.top-ribbon-track { display: flex; width: max-content; animation: top-ribbon-move linear infinite; }
+.top-ribbon:hover .top-ribbon-track { animation-play-state: paused; }
+.top-ribbon ul { display: flex; margin: 0; padding: 0; list-style: none; flex-shrink: 0; }
+.top-ribbon li { padding: 9px 34px; font-size: 12.5px; font-weight: 600; letter-spacing: 0.03em; white-space: nowrap; position: relative; }
+.top-ribbon li::after { content: ''; position: absolute; right: -3px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: rgba(255, 255, 255, 0.7); }
+@keyframes top-ribbon-move { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .top-ribbon-track { animation: none; } .top-ribbon { overflow-x: auto; } }
+html body .sh-theme .top-ribbon li { color: #fff !important; -webkit-text-fill-color: #fff !important; }

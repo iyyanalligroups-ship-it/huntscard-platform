@@ -13,6 +13,8 @@ const Razorpay = require('razorpay');
 const { requireAuth } = require('../middleware/auth');
 const { diffFields, noteChanges } = require('../utils/activityLog');
 const Client = require('../models/Client');
+const TapLog = require('../models/TapLog');
+const { isMagicButtonTheme } = require('../utils/magicThemes');
 const MagicBusinessCard = require('../models/MagicBusinessCard');
 const CardRequest = require('../models/CardRequest');
 const CardPlan = require('../models/CardPlan');
@@ -20,11 +22,13 @@ const Card = require('../models/Card');
 const createCardsForPurchase = require('../utils/createCardsForPurchase');
 const AttributeDefinition = require('../models/AttributeDefinition');
 const MagicArt = require('../models/MagicArt');
+const StreetArt = require('../models/StreetArt');
 const MagicPosterOrder = require('../models/MagicPosterOrder');
 const ClientAddress = require('../models/ClientAddress');
 const SiteSetting = require('../models/SiteSetting');
 const DeliveryLaneRate = require('../models/DeliveryLaneRate');
 const { laneForState, DEFAULT_LANE_RATES, computeDeliveryAmount, DEFAULT_POSTER_WEIGHT_GRAMS } = require('../utils/deliveryRates');
+const { MAX_MAGIC_POSTER_ITEM_QUANTITY, pieceWeightGrams, resolveDeliveryFee, loadPosterPieces } = require('../utils/deliveryQuote');
 const { getChargeAmount, getMagicArtChargeAmount, computeMagicPosterTotals } = require('../utils/pricing');
 const { buildInvoicePdf, normalizeCardInvoiceOrder } = require('../utils/invoice');
 const { sendEmail } = require('../utils/email');
@@ -608,6 +612,32 @@ router.post('/withdraw-consent', requireAuth, async (req, res) => {
   }
 });
 
+// GET /api/profile/tap-history?source=nfc|qr|link&days=7|30|365&page=1&pageSize=10
+// The logged-in client's own opens, newest first, plus per-day counts for the chart.
+router.get('/tap-history', requireAuth, async (req, res) => {
+  const filter = { clientId: req.user.clientId };
+  if (['nfc', 'qr', 'link'].includes(req.query.source)) filter.source = req.query.source;
+  const days = Math.min(Math.max(parseInt(req.query.days, 10) || 30, 1), 365);
+  const since = new Date(Date.now() - days * 86400000);
+  filter.at = { $gte: since };
+  const pageSize = Math.min(Math.max(parseInt(req.query.pageSize, 10) || 10, 1), 100);
+  const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+  const rangeOnly = { clientId: req.user.clientId, at: { $gte: since } }; // the per-source tiles ignore the source filter
+  const [items, perDay, total, bySourceRows] = await Promise.all([
+    TapLog.find(filter).sort({ at: -1, _id: -1 }).skip((page - 1) * pageSize).limit(pageSize).select('source cardNumber device at -_id').lean(),
+    TapLog.aggregate([
+      { $match: filter },
+      { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$at', timezone: 'Asia/Kolkata' } }, count: { $sum: 1 } } },
+      { $sort: { _id: 1 } },
+    ]),
+    TapLog.countDocuments(filter),
+    TapLog.aggregate([{ $match: rangeOnly }, { $group: { _id: '$source', count: { $sum: 1 } } }]),
+  ]);
+  const bySource = { nfc: 0, qr: 0, link: 0 };
+  for (const r of bySourceRows) if (r._id in bySource) bySource[r._id] = r.count;
+  res.json({ items, perDay: perDay.map((d) => ({ day: d._id, count: d.count })), total, bySource, days, page, pageSize, pages: Math.max(1, Math.ceil(total / pageSize)) });
+});
+
 // GET /api/profile/me -- return the logged-in client's own full profile
 router.get('/me', requireAuth, async (req, res) => {
   const client = await Client.findOne({ clientId: req.user.clientId }).select('-passwordHash -chipPasswordHash');
@@ -840,6 +870,7 @@ async function serializeMyMagicCard(doc, card) {
     componentPositions,
     // Admin-defined custom components (see AttributeDefinition.magicComponent).
     magicElements,
+    buttonTheme: doc.buttonTheme || 'classic',
   };
 }
 
@@ -942,7 +973,7 @@ router.post('/magic-card/component-position', requireAuth, async (req, res) => {
       if (z !== undefined) doc[`${key}Z`] = z;
       if (rotation !== undefined) doc[`${key}Rotation`] = rotation;
     } else {
-      const validKey = await AttributeDefinition.exists({ key, active: true, magicComponent: true });
+      const validKey = await AttributeDefinition.exists({ key, active: true, fieldType: { $in: ['url', 'phone', 'email'] } });
       if (!validKey) return res.status(400).json({ error: 'Unknown or inactive Magic component key' });
       if (!doc.magicElements) doc.magicElements = new Map();
       const existing = doc.magicElements.get(key);
@@ -956,6 +987,22 @@ router.post('/magic-card/component-position', requireAuth, async (req, res) => {
     // From this point on, this client's OWN saved positions win over
     // admin's global default -- see utils/magicLayout.js's mergeMagicLayout.
     doc.layoutCustomized = true;
+    await doc.save();
+    res.json(await serializeMyMagicCard(doc, loaded.card));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/profile/magic-card/button-theme -- which look the floating buttons use on this card.
+router.post('/magic-card/button-theme', requireAuth, async (req, res) => {
+  try {
+    const { theme } = req.body || {};
+    if (!isMagicButtonTheme(theme)) return res.status(400).json({ error: 'Unknown button theme' });
+    const loaded = await loadMyCard(req, res);
+    if (!loaded) return;
+    const doc = await findOrCreateMyMagicCard(req.user.clientId, loaded.cardNumber);
+    doc.buttonTheme = theme;
     await doc.save();
     res.json(await serializeMyMagicCard(doc, loaded.card));
   } catch (err) {
@@ -1884,28 +1931,8 @@ router.delete('/addresses/:id', requireAuth, async (req, res) => {
 // admin's order list only ever shows paymentStatus 'paid' rows.
 // -----------------------------------------------------------------------
 
-const MAX_MAGIC_POSTER_ITEM_QUANTITY = 20;
-
-// Resolves ONE Magic Art piece's per-unit weight, defaulting a piece that
-// hasn't had its own weightGrams set yet -- see models/MagicArt.js.
-function pieceWeightGrams(piece) {
-  return piece.weightGrams || DEFAULT_POSTER_WEIGHT_GRAMS;
-}
-
-// Looks up the delivery charge for one destination state + total cart
-// weight (see models/DeliveryLaneRate.js's weight-tiered, per-DTDC-lane
-// rates) -- falls back to the DTDC-derived default for that lane
-// (utils/deliveryRates.js) if it somehow has no saved row yet, so a
-// brand-new/unseeded lane never blocks checkout. Shared by both the
-// pricing-preview endpoint below and the actual order-creation route, so
-// what the checkout screen shows always matches what gets charged.
-async function resolveDeliveryFee(stateName, totalWeightGrams) {
-  if (!stateName) return null;
-  const lane = laneForState(stateName);
-  const row = await DeliveryLaneRate.findOne({ lane });
-  const rates = row || DEFAULT_LANE_RATES[lane];
-  return computeDeliveryAmount(rates, totalWeightGrams);
-}
+// Per-piece weight, delivery-fee lookup and cart piece loading are shared with the public delivery estimate on the
+// poster page -- see utils/deliveryQuote.js.
 
 // POST /api/profile/magic-poster/pricing -- body { items: [{magicArtId,
 // quantity}], state }. Delivery fee depends on BOTH the destination lane
@@ -1924,10 +1951,9 @@ router.post('/magic-poster/pricing', requireAuth, async (req, res) => {
   let totalWeightGrams = 0;
   if (Array.isArray(items) && items.length) {
     const artIds = [...new Set(items.map((i) => i.magicArtId))];
-    const pieces = await MagicArt.find({ _id: { $in: artIds } });
-    const pieceById = Object.fromEntries(pieces.map((p) => [p._id.toString(), p]));
+    const pieceById = await loadPosterPieces(artIds);
     for (const raw of items) {
-      const piece = pieceById[raw.magicArtId];
+      const piece = pieceById[raw.magicArtId]?.piece;
       if (!piece) continue;
       const quantity = Math.min(MAX_MAGIC_POSTER_ITEM_QUANTITY, Math.max(1, parseInt(raw.quantity, 10) || 1));
       totalWeightGrams += pieceWeightGrams(piece) * quantity;
@@ -1959,19 +1985,19 @@ router.post('/magic-poster/order', requireAuth, async (req, res) => {
     // from the request body, same principle as upgrade-order trusting
     // only the plan record's own price, not anything the client sends.
     const artIds = [...new Set(items.map((i) => i.magicArtId))];
-    const pieces = await MagicArt.find({ _id: { $in: artIds } });
-    const pieceById = Object.fromEntries(pieces.map((p) => [p._id.toString(), p]));
+    const pieceById = await loadPosterPieces(artIds);
 
     const resolvedItems = [];
     let totalWeightGrams = 0;
     for (const raw of items) {
-      const piece = pieceById[raw.magicArtId];
+      const found = pieceById[raw.magicArtId];
+      const piece = found?.piece;
       if (!piece) return res.status(400).json({ error: 'One of the posters in your cart no longer exists.' });
       if (!piece.active) return res.status(400).json({ error: `"${piece.name || 'This poster'}" is not available right now. Please remove it from your cart.` });
       const unitPrice = getMagicArtChargeAmount(piece);
       if (!unitPrice) return res.status(400).json({ error: `"${piece.name || 'This poster'}" isn't available for purchase yet.` });
       const quantity = Math.min(MAX_MAGIC_POSTER_ITEM_QUANTITY, Math.max(1, parseInt(raw.quantity, 10) || 1));
-      resolvedItems.push({ magicArtId: piece._id, name: piece.name || '', unitPrice, quantity });
+      resolvedItems.push({ magicArtId: piece._id, kind: found.kind, name: piece.name || '', unitPrice, quantity });
       totalWeightGrams += pieceWeightGrams(piece) * quantity;
     }
 
@@ -2519,6 +2545,7 @@ router.get('/ar-layout', requireAuth, async (req, res) => {
         videoScaleX: fallback.videoScaleX,
         videoScaleY: fallback.videoScaleY,
         customElements: fallback.customElements,
+        buttonTheme: fallback.buttonTheme,
       });
     } else {
       // QR is a physical print position, not a client-editable layout
@@ -2565,8 +2592,11 @@ router.put('/ar-layout', requireAuth, async (req, res) => {
       videoScaleX,
       videoScaleY,
       customElements,
+      buttonTheme,
     } = req.body || {};
+    if (buttonTheme !== undefined && !isMagicButtonTheme(buttonTheme)) return res.status(400).json({ error: 'Unknown button style' });
     const updates = { clientId, cardNumber, updatedBy: req.user.loginEmail || clientId };
+    if (buttonTheme !== undefined) updates.buttonTheme = buttonTheme;
     if (qr) updates.qr = qr;
     if (video) updates.video = video;
     if (contact) updates.contact = contact;

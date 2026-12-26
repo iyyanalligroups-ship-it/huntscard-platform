@@ -28,32 +28,64 @@ const PORTRAIT_ASPECT = 1080 / 1350; // matches admin's own fallback -- see Magi
 // non-uniform stretch.
 // withSound: play the clip's own audio on hover. Browsers only allow sound after the person has clicked or
 // tapped somewhere on the page once; until then the clip falls back to playing silently instead of failing.
-export default function MagicHoverPreview({ imageUrl, overlays, imageWidth, imageHeight, alt, onClick, className, style, withSound = false }) {
+export default function MagicHoverPreview({ imageUrl, overlays, imageWidth, imageHeight, alt, onClick, className, style, withSound = false, tapToPreview = false }) {
+  // Two ways to start the preview: a mouse hovering (hovering) and, with tapToPreview, a tap or click (tapped).
   const [hovering, setHovering] = useState(false);
+  const [tapped, setTapped] = useState(false);
+  const [soundBlocked, setSoundBlocked] = useState(false); // the browser refused sound until the page gets a click
   const videoRefs = useRef({});
   const list = (overlays || []).filter((o) => o.videoUrl);
-  const showVideo = hovering && list.length > 0;
+  const active = hovering || tapped;
+  const showVideo = active && list.length > 0;
   const aspect = imageWidth && imageHeight ? imageWidth / imageHeight : PORTRAIT_ASPECT;
 
-  function handleEnter() {
-    setHovering(true);
+  // A touch screen has no hover: the browser fakes mouseenter/focus on a tap and never sends the matching leave, so
+  // those events are ignored there and only the tap counts.
+  const isTouch = () => tapToPreview && typeof window !== 'undefined' && window.matchMedia('(hover: none)').matches;
+
+  function playAll() {
     Object.values(videoRefs.current).forEach((v) => {
       if (!v) return;
       v.muted = !withSound;
-      v.play().catch(() => {
+      v.play().then(() => { if (withSound) setSoundBlocked(false); }).catch(() => {
         // Sound was blocked by the browser (no click on the page yet) -- play muted rather than not at all.
+        if (withSound) setSoundBlocked(true);
         v.muted = true;
         v.play().catch(() => {});
       });
     });
   }
-  function handleLeave() {
-    setHovering(false);
+  function stopAll() {
     Object.values(videoRefs.current).forEach((v) => {
       if (!v) return;
       v.pause();
       v.currentTime = 0;
     });
+  }
+
+  function handleEnter() {
+    if (isTouch()) return;
+    setHovering(true);
+    playAll();
+  }
+  function handleLeave() {
+    if (isTouch()) return;
+    setHovering(false);
+    if (!tapped) stopAll();
+  }
+  // With tapToPreview a click (or tap) pins the preview on, and the next one turns it off -- this is what makes it
+  // work on a phone, and also in a narrow desktop window where "hover" is not obvious.
+  function handleClick(e) {
+    if (tapToPreview) {
+      if (tapped) {
+        setTapped(false);
+        if (!hovering || isTouch()) stopAll();
+      } else {
+        setTapped(true);
+        playAll();
+      }
+    }
+    if (onClick) onClick(e);
   }
 
   return (
@@ -72,9 +104,9 @@ export default function MagicHoverPreview({ imageUrl, overlays, imageWidth, imag
       }}
       onMouseEnter={handleEnter}
       onMouseLeave={handleLeave}
-      onFocus={handleEnter}
-      onBlur={handleLeave}
-      onClick={onClick}
+      onFocus={tapToPreview ? undefined : handleEnter}
+      onBlur={tapToPreview ? undefined : handleLeave}
+      onClick={handleClick}
     >
       <img
         src={imageUrl}
@@ -131,7 +163,12 @@ export default function MagicHoverPreview({ imageUrl, overlays, imageWidth, imag
           </div>
         );
       })}
-      {list.length > 0 && !hovering && (
+      {withSound && soundBlocked && active && (
+        <span style={{ position: 'absolute', bottom: 8, right: 8, fontSize: 11, fontWeight: 700, color: '#fff', background: 'rgba(0,0,0,0.65)', padding: '3px 9px', borderRadius: 999 }}>
+          Click the picture for sound
+        </span>
+      )}
+      {list.length > 0 && (tapToPreview ? true : !hovering) && (
         <span
           style={{
             position: 'absolute',
@@ -145,7 +182,7 @@ export default function MagicHoverPreview({ imageUrl, overlays, imageWidth, imag
             borderRadius: 999,
           }}
         >
-          Hover to preview
+          {tapToPreview ? (tapped ? 'Tap to stop' : 'Tap to preview') : 'Hover to preview'}
         </span>
       )}
     </button>

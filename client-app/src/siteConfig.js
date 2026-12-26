@@ -2,6 +2,9 @@
 // truthful values -- anything left empty is hidden rather than shown as a
 // placeholder or a broken link.
 export const SITE = {
+  // Public address of the website, used for the profile link Zing shares (https://huntstag.com/c/<clientId>).
+  // Empty = the address the visitor is on.
+  siteUrl: (import.meta.env.VITE_SITE_URL || '').replace(/\/$/, ''),
   // WhatsApp business number in international format, digits only
   // (e.g. '919876543210'). Empty = WhatsApp buttons are hidden.
   whatsappNumber: import.meta.env.VITE_WHATSAPP_NUMBER || '',

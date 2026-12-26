@@ -7,6 +7,8 @@ const bcrypt = require('bcryptjs');
 const { nanoid } = require('nanoid');
 const Razorpay = require('razorpay');
 const Client = require('../models/Client');
+const { tapIncrement, tapLogEntry } = require('../utils/tapSource');
+const TapLog = require('../models/TapLog');
 const CardPlan = require('../models/CardPlan');
 const CatalogEntry = require('../models/CatalogEntry');
 const CardRequest = require('../models/CardRequest');
@@ -27,6 +29,11 @@ const AttributeDefinition = require('../models/AttributeDefinition');
 const SiteSetting = require('../models/SiteSetting');
 const FaqEntry = require('../models/FaqEntry');
 const { getChargeAmount, getMagicArtChargeAmount } = require('../utils/pricing');
+const { serializePack } = require('../utils/packInfo');
+const { attachAutoBadges, recordEvent, setLike, likedIds } = require('../utils/posterStats');
+const PosterLike = require('../models/PosterLike');
+const { publicPageContent, DEFAULT_FAQS } = require('../utils/magicPosterPage');
+const { publicTopRibbon } = require('../utils/topRibbon');
 const { safeExt, str, limiter } = require('../utils/upload');
 
 // Unauthenticated writes (orders, contact form, leads): bounded per IP so they can't be used to spam or fill the DB.
@@ -352,7 +359,7 @@ router.post('/contact', publicWriteLimiter, async (req, res) => {
 router.get('/profile/:clientId', async (req, res) => {
   const client = await Client.findOneAndUpdate(
     { clientId: req.params.clientId },
-    { $inc: { tapCount: 1 } }, // simple tap analytics, per the report's spec -- kept even while paused, harmless
+    { $inc: tapIncrement(req.query) }, // tap analytics: the total plus how it was opened (card tap / QR / link) -- kept even while paused, harmless
     { new: true }
   ).select(
     'fullName jobTitle designation headline bio highlights addressMode addressLine1 addressLine2 addressCountry addressState addressCity addressPincode googleMapsUrl photoUrl bannerUrl arVideoUrl arBannerUrl arBannerType arModelUrl arModelType phone whatsapp publicEmail publicEmailVerified instagramUrl twitterUrl portfolioUrl huntsworldUrl customAttributes cardType cardVariantId clientId cardActive withdrawalRequestedAt customDesignFrontUrl customDesignBackUrl'
@@ -361,6 +368,9 @@ router.get('/profile/:clientId', async (req, res) => {
   if (!client) {
     return res.status(404).json({ error: 'Profile not found' });
   }
+
+  // History row for the dashboard's "Tap history" page. Never blocks or fails the page.
+  TapLog.create(tapLogEntry(client.clientId, req.query, req.get('user-agent'))).catch(() => {});
 
   // Blocked (any reason -- see cardBlockReason's own comment) -- a
   // distinct signal, not a 404, since the card genuinely exists and
@@ -750,8 +760,7 @@ router.get('/magic-art', async (req, res) => {
   try {
     const docs = await MagicArt.find({ imageUrl: { $ne: null } }).sort({ createdAt: 1 });
     res.set('Cache-Control', 'no-store');
-    res.json(
-      docs
+    const list = docs
         .map((doc) => ({
           _id: doc._id,
           name: doc.name,
@@ -767,6 +776,7 @@ router.get('/magic-art', async (req, res) => {
           // modelUrl generically (see its own targets.forEach loop).
           modelUrl: doc.modelUrl,
           modelType: doc.modelType,
+          ...serializePack(doc),
           // One positioned box per clip (see StreetArt.js's identical
           // shape) -- consumed by client-app's MagicCamera.jsx
           // (getTargetOverlays), which renders each as its own video
@@ -788,8 +798,116 @@ router.get('/magic-art', async (req, res) => {
             })),
           active: doc.active,
         }))
-        .filter((piece) => piece.overlays.length > 0)
-    );
+        .filter((piece) => piece.overlays.length > 0);
+    res.json(await attachAutoBadges(list));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/public/street-art/shop -- the Street Art pieces that are for
+// sale on the Magic Poster page: active, complete (image + at least one
+// overlay video) and with a price set. Same field shape as /magic-art above
+// so the page can treat both the same way. The scan-only list above
+// (/street-art) is unchanged and still carries no names or prices.
+router.get('/street-art/shop', async (req, res) => {
+  try {
+    const docs = await StreetArt.find({ active: true, imageUrl: { $ne: null } }).sort({ createdAt: 1 });
+    const results = docs
+      .map((doc) => ({
+        _id: doc._id,
+        name: doc.name,
+        description: doc.description,
+        location: doc.location,
+        imageUrl: doc.imageUrl,
+        imageWidth: doc.imageWidth,
+        imageHeight: doc.imageHeight,
+        priceAmount: doc.priceAmount,
+        discountPriceAmount: doc.discountPriceAmount,
+        chargeAmount: getMagicArtChargeAmount(doc),
+        ...serializePack(doc),
+        overlays: (doc.overlays || [])
+          .filter((o) => o.videoUrl)
+          .map((o) => ({
+            videoUrl: o.videoUrl,
+            videoCrop: {
+              x: o.videoCropX ?? 0,
+              y: o.videoCropY ?? 0,
+              width: o.videoCropWidth ?? 1,
+              height: o.videoCropHeight ?? 1,
+            },
+            x: o.x,
+            y: o.y,
+            width: o.width,
+            height: o.height,
+          })),
+        active: doc.active,
+      }))
+      .filter((piece) => piece.overlays.length > 0 && piece.chargeAmount);
+    res.set('Cache-Control', 'no-store');
+    res.json(await attachAutoBadges(results));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/public/poster-events { pieceId, type: 'view' | 'cart' } -- counts a page open / an "Add to cart" press
+// for the automatic badges (utils/posterStats.js). Same piece + same kind of event from the same IP is counted once
+// per 10 minutes, so refreshing or clicking repeatedly cannot inflate a poster's numbers.
+const recentPosterEvents = new Map();
+router.post('/poster-events', publicWriteLimiter, async (req, res) => {
+  try {
+    const pieceId = String(req.body?.pieceId || '');
+    const type = req.body?.type;
+    const key = `${req.ip}|${pieceId}|${type}`;
+    const now = Date.now();
+    if (recentPosterEvents.size > 5000) for (const [k, t] of recentPosterEvents) if (now - t > 600000) recentPosterEvents.delete(k);
+    if (now - (recentPosterEvents.get(key) || 0) < 600000) return res.json({ counted: false });
+    const known = (await MagicArt.exists({ _id: pieceId })) || (await StreetArt.exists({ _id: pieceId }));
+    if (!known || !(await recordEvent(pieceId, type))) return res.status(400).json({ error: 'Unknown poster or event' });
+    recentPosterEvents.set(key, now);
+    res.json({ counted: true });
+  } catch (err) {
+    res.status(400).json({ error: 'Unknown poster or event' });
+  }
+});
+
+// Hearts. A visitor id is a random string the browser keeps (no account needed); one visitor can like a piece once.
+const VISITOR_ID = /^[A-Za-z0-9_-]{8,64}$/;
+const likeLimiter = limiter(120, 15);
+// Optional login: when a valid client token is sent the like belongs to that account too. Anything wrong with the
+// token just means "not logged in" -- hearts still work for anonymous visitors.
+function optionalClientId(req) {
+  try {
+    const header = req.headers.authorization || '';
+    if (!header.startsWith('Bearer ')) return null;
+    const payload = require('jsonwebtoken').verify(header.slice(7), process.env.JWT_SECRET);
+    return payload.type === 'client' && payload.clientId ? String(payload.clientId) : null;
+  } catch {
+    return null;
+  }
+}
+// POST /api/public/poster-likes { pieceId, visitorId, liked } -> { liked, likes }
+router.post('/poster-likes', likeLimiter, async (req, res) => {
+  try {
+    const { pieceId, visitorId, liked } = req.body || {};
+    if (!VISITOR_ID.test(String(visitorId || ''))) return res.status(400).json({ error: 'Invalid visitor' });
+    const known = (await MagicArt.exists({ _id: pieceId })) || (await StreetArt.exists({ _id: pieceId }));
+    if (!known) return res.status(404).json({ error: 'Unknown poster' });
+    res.json(await setLike(pieceId, String(visitorId), Boolean(liked), optionalClientId(req)));
+  } catch (err) {
+    res.status(400).json({ error: 'Could not save the like' });
+  }
+});
+// GET /api/public/poster-likes?visitorId=... -> { ids: [pieceId, ...] } the pieces this visitor has liked
+router.get('/poster-likes', likeLimiter, async (req, res) => {
+  try {
+    const raw = String(req.query.visitorId || '');
+    const visitorId = VISITOR_ID.test(raw) ? raw : null;
+    const clientId = optionalClientId(req);
+    res.set('Cache-Control', 'no-store');
+    if (!visitorId && !clientId) return res.json({ ids: [] });
+    res.json({ ids: await likedIds(visitorId, clientId) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1001,6 +1119,7 @@ router.get('/magic-card/:clientId', async (req, res) => {
       componentPositions,
       // Admin-defined custom components (see AttributeDefinition.magicComponent).
       magicElements,
+      buttonTheme: doc.buttonTheme || 'classic',
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1059,7 +1178,21 @@ router.get('/site-settings', async (req, res) => {
   try {
     const doc = await SiteSetting.findOne({ key: 'global' });
     res.set('Cache-Control', 'no-store');
-    res.json({ homeTheme: doc?.homeTheme || 'default', appDownloads: publicAppDownloads(doc) });
+    res.json({ homeTheme: doc?.homeTheme || 'default', appDownloads: publicAppDownloads(doc), topRibbon: publicTopRibbon(doc?.topRibbon) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/public/magic-poster-page -- the admin-editable text for the poster detail page (only fields that have
+// text; the page uses its own built-in text for the rest) plus the GST %, so the page can say what is added.
+router.get('/magic-poster-page', async (req, res) => {
+  try {
+    const doc = await SiteSetting.findOne({ key: 'global' });
+    res.set('Cache-Control', 'no-store');
+    const content = publicPageContent(doc?.magicPosterPage);
+    if (!Array.isArray(content.faqs)) content.faqs = DEFAULT_FAQS; // built-in questions until the admin saves a list
+    res.json({ gstPercent: doc?.gstPercent ?? 0, content });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1083,7 +1216,17 @@ router.get('/faq', async (req, res) => {
 // which extra rows to render, for whichever ones the client filled in).
 router.get('/attributes', async (req, res) => {
   try {
-    const attributes = await AttributeDefinition.find({ active: true }).sort({ section: 1, order: 1 });
+    const docs = await AttributeDefinition.find({ active: true }).sort({ section: 1, order: 1 });
+    // Any filled-in link / phone / email field shows as a button in HuntsAR World and in Magic as well as on the public
+    // profile -- no per-field switch. (Plain-text fields have nothing to open, so they stay profile-only.)
+    const attributes = docs.map((d) => {
+      const a = d.toObject();
+      if (['url', 'phone', 'email'].includes(a.fieldType)) {
+        a.arComponent = true;
+        a.magicComponent = true;
+      }
+      return a;
+    });
     res.set('Cache-Control', 'no-store');
     res.json(attributes);
   } catch (err) {
@@ -1159,8 +1302,8 @@ router.get('/qr/:clientId', async (req, res) => {
     const cardSuffix = Number.isFinite(cardParam) ? `card=${cardParam}` : '';
     const url =
       type === 'ar'
-        ? `${base}/c/${client.clientId}?ar=1${engine}${cardSuffix ? `&${cardSuffix}` : ''}`
-        : `${base}/c/${client.clientId}${cardSuffix ? `?${cardSuffix}` : ''}`;
+        ? `${base}/c/${client.clientId}?ar=1${engine}${cardSuffix ? `&${cardSuffix}` : ''}&src=qr`
+        : `${base}/c/${client.clientId}?${cardSuffix ? `${cardSuffix}&` : ''}src=qr`; // src=qr: a scan counts as a QR scan, not a card tap
 
     const dark = hexColorParam(req.query.fg, '#000000');
     let light = hexColorParam(req.query.bg, '#ffffff');

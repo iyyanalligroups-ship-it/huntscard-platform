@@ -10,7 +10,8 @@ export function parseCardTarget(raw) {
   const text = String(raw || '').trim();
   if (!text) return null;
   const match = text.match(/\/c\/([^/?#\s]+)(?:[^#]*[?&]card=(\d+))?/i);
-  if (match) return { clientId: decodeURIComponent(match[1]), cardNumber: match[2] };
+  const srcMatch = text.match(/[?&]src=(nfc|qr|link)\b/i);
+  if (match) return { clientId: decodeURIComponent(match[1]), cardNumber: match[2], ...(srcMatch ? { src: srcMatch[1].toLowerCase() } : {}) };
   if (/^[\w-]{3,}$/.test(text)) return { clientId: text };
   return null;
 }
@@ -22,11 +23,12 @@ export default function OpenCardScreen({ navigation }) {
   const [error, setError] = useState('');
   const [handled, setHandled] = useState(false);
 
-  function open(raw) {
+  // `how`: 'qr' when the link came from scanning a QR code, 'link' when it was pasted -- unless the link says so itself.
+  function open(raw, how = 'link') {
     const target = parseCardTarget(raw);
     if (!target) return setError("That doesn't look like a HuntsTAG card link. Paste the link or card ID, or scan the card's QR code.");
     setError(''); setScanning(false);
-    navigation.navigate('Card', target);
+    navigation.navigate('Card', { ...target, src: target.src || how });
   }
 
   async function startScan() {
@@ -45,7 +47,7 @@ export default function OpenCardScreen({ navigation }) {
           onBarcodeScanned={handled ? undefined : ({ data }) => {
             const target = parseCardTarget(data);
             if (!target) { if (/^https?:\/\//i.test(data)) { setHandled(true); Linking.openURL(data); } return; }
-            setHandled(true); open(data);
+            setHandled(true); open(data, 'qr');
           }} />
         <View pointerEvents="none" style={styles.frame} />
       </View>
