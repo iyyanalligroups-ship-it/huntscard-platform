@@ -11,6 +11,7 @@ import { capitalize, cardAspect } from '../lib/format.js';
 import { getDeviceSafetyStatus } from '../native/deviceSafety.js';
 import { evaluateChecks } from '../lib/deviceSafetyChecks.js';
 import { colors } from '../theme/colors.js';
+import { getZingStatus, openNfcSettings, startZing, stopZing, zingLink, zingSupported } from '../native/zing.js';
 import PrivacyConsentBanner from '../components/PrivacyConsentBanner.js';
 
 const FIELD_GROUPS = [
@@ -78,15 +79,37 @@ export default function DashboardScreen({ navigation }) {
     return () => { cancelled = true; };
   }, [selectedCardNumber, selectedCard?.magicEnabled]);
 
-  useEffect(() => () => clearTimeout(zingTimer.current), []);
+  const tapTimer = useRef(null);
+  const endTap = useCallback(() => { clearTimeout(tapTimer.current); stopZing().catch(() => {}); setZing((z) => (z === 'tap' ? 'idle' : z)); }, []);
+  useEffect(() => () => { clearTimeout(zingTimer.current); clearTimeout(tapTimer.current); stopZing().catch(() => {}); }, []);
+  // Leaving the dashboard ends the tap: the phone answers taps only while this screen is open.
+  useFocusEffect(useCallback(() => () => endTap(), [endTap]));
 
   function flashToast(message) { setToast(message); setTimeout(() => setToast(''), 2600); }
 
   // Zing shares the profile link (never the .vcf file): the share sheet shows the page address, and whoever gets it opens the profile.
   async function handleZing() {
     if (!profile?.clientId || zing === 'busy') return;
+    if (zing === 'tap') { endTap(); return; }
     setZing('busy');
     const shareUrl = `${WEB_URL}/c/${profile.clientId}`;
+    // Preferred: tap phones. This phone answers like an NFC tag carrying the profile page address, so the other phone opens
+    // it in its browser straight away -- no share sheet, no Quick Share/Bluetooth connection.
+    if (zingSupported) {
+      try {
+        const st = await getZingStatus();
+        if (st.hasNfc && st.hasHce) {
+          if (!st.enabled) { flashToast('Turn on NFC to tap phones'); openNfcSettings(); setZing('idle'); return; }
+          const link = zingLink(WEB_URL, profile.clientId, selectedCardNumber, profile.primaryCardNumber, 'nfc');
+          if (await startZing(link)) {
+            setZing('tap');
+            clearTimeout(tapTimer.current);
+            tapTimer.current = setTimeout(endTap, 60000);
+            return;
+          }
+        }
+      } catch { /* fall through to the share sheet */ }
+    }
     try {
       const title = `${profile.fullName || 'My profile'} — HuntsTAG`;
       const result = await Share.share({ title, message: `${title}\n${shareUrl}`, url: shareUrl });
@@ -154,10 +177,10 @@ export default function DashboardScreen({ navigation }) {
         <Text style={styles.dim}>{profile?.zingEnabled ? 'No card on you? Zing your contact straight to their phone.' : `Zing isn't included in your current plan${profile?.cardType ? ` (${planName})` : ''}.`}</Text>
       </View>
       {profile?.zingEnabled ? <View style={{ alignItems: 'center', gap: 6 }}>
-        <Pressable onPress={handleZing} disabled={zing === 'busy'} style={[styles.zingBtn, zing === 'success' && { backgroundColor: '#22c58b' }, zing === 'fail' && { backgroundColor: colors.danger }]}>
-          <Text style={styles.zingGlyph}>{zing === 'success' ? '✓' : zing === 'fail' ? '!' : zing === 'busy' ? '…' : '⚡'}</Text>
+        <Pressable onPress={handleZing} disabled={zing === 'busy'} style={[styles.zingBtn, zing === 'tap' && { backgroundColor: '#ea6a12' }, zing === 'success' && { backgroundColor: '#22c58b' }, zing === 'fail' && { backgroundColor: colors.danger }]}>
+          <Text style={styles.zingGlyph}>{zing === 'success' ? '✓' : zing === 'fail' ? '!' : zing === 'busy' ? '…' : zing === 'tap' ? '■' : '⚡'}</Text>
         </Pressable>
-        <Text style={styles.caption}>{zing === 'success' ? 'Shared!' : zing === 'fail' ? 'Try again' : zing === 'busy' ? 'Sharing…' : 'Zing my contact'}</Text>
+        <Text style={styles.caption}>{zing === 'success' ? 'Shared!' : zing === 'fail' ? 'Try again' : zing === 'busy' ? 'Sharing…' : zing === 'tap' ? 'Hold phones back to back — tap to stop' : 'Zing my contact'}</Text>
       </View> : <Button compact title="See plans" onPress={() => navigation.navigate('Shop')} />}
     </Card>
     {toast ? <Text style={styles.toast}>{toast}</Text> : null}

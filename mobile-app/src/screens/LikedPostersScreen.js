@@ -31,14 +31,14 @@ export default function LikedPostersScreen({ navigation }) {
 
   const loading = lists.magic === null || lists.street === null;
   const likedMagic = (lists.magic || []).filter((p) => likedIds.has(String(p._id)));
-  const likedStreet = (lists.street || []).filter((p) => likedIds.has(String(p._id)));
+  const likedStreet = []; // Street Art can no longer be liked
   const empty = !loading && likedMagic.length + likedStreet.length === 0;
   const tiles = (list, fallback) => list.map((piece, i) => (
     <PosterTile key={piece._id} piece={piece} navigation={navigation} name={piece.name || `${fallback} ${i + 1}`} onAdd={() => add(piece)} added={addedId === piece._id} />
   ));
 
   return <Screen>
-    <Title subtitle="The Magic Posters and Street Art you have hearted. Tap a heart to remove it from this list.">Liked posters</Title>
+    <Title subtitle="The Magic Posters you have hearted. Tap a heart to remove it from this list.">Liked posters</Title>
     <Message>{error}</Message>
     {loading && !error ? <Loading /> : null}
     {empty ? <Card style={{ gap: 10, alignItems: 'center' }}>

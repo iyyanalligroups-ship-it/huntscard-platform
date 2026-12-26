@@ -37,6 +37,8 @@ const streetArtSchema = new mongoose.Schema(
     name: { type: String, trim: true },
     description: { type: String, trim: true },
     location: { type: String, trim: true },
+    // A link that opens the wall on a map (Google Maps share link). Street Art is not sold: it shows name, location and this link.
+    mapUrl: { type: String, trim: true },
     imageUrl: { type: String, trim: true },
     imageWidth: Number,
     imageHeight: Number,

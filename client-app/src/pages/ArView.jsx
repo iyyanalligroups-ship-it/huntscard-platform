@@ -205,7 +205,7 @@ export default function ArView({ clientId, cardNumber }) {
 
   const [profile, setProfile] = useState(null);
   const [layout, setLayout] = useState(null);
-  const buttonTheme = themeOf(layout?.buttonTheme);
+  const buttonTheme = themeOf('classic');
   const iconTheme = isIconTheme(buttonTheme);
   const [icons, setIcons] = useState(null); // admin-managed logo per attribute -- see ArIcon model. {} once loaded if none set.
   const [arComponents, setArComponents] = useState([]); // admin-defined extra AR Layout panel elements, see ArComponentDefinition
@@ -459,6 +459,7 @@ export default function ArView({ clientId, cardNumber }) {
 
     if (resolvedUrl && bannerType === 'video') {
       const videoEl = document.createElement('video');
+      videoEl.crossOrigin = 'anonymous'; // the file is served from another origin (the API); without this WebGL can't read the frames and the plane stays black
       videoEl.muted = true;
       videoEl.loop = true;
       videoEl.playsInline = true;
@@ -838,7 +839,7 @@ export default function ArView({ clientId, cardNumber }) {
           {ELEMENTS.map((el) => {
             const pos = layout[el.key] || { x: 50, y: 50 };
             const qrPos = layout.qr || { x: 50, y: 50 };
-            const local = [...toLocalOffset(pos, qrPos, cardAspect), 0];
+            const local = [...toLocalOffset(pos, qrPos, cardAspect), heightToLocalZ(pos.z ?? 0, cardAspect)];
             const canvas = canvasRef.current;
             const proj = projectLocalPoint(pose, focalPxRef.current, canvas.width / 2, canvas.height / 2, local);
             if (!proj) return null;
@@ -920,7 +921,7 @@ export default function ArView({ clientId, cardNumber }) {
                   // normal scanning distance -- unlike the 3D model/video
                   // card, these are meant to read as fixed-size UI, not
                   // realistic receding-with-distance geometry.
-                  transform: `translate3d(${proj.x}px, ${proj.y}px, 0) translate(-50%, -50%) scale(${Math.max(proj.scale, 0.75)})`,
+                  transform: `translate3d(${proj.x}px, ${proj.y}px, 0) translate(-50%, -50%) scale(${Math.max(proj.scale, 0.75) * (pos.scale ?? 1)})`,
                   willChange: 'transform',
                 }}
               >
@@ -994,7 +995,7 @@ export default function ArView({ clientId, cardNumber }) {
           {arComponents.map((c) => {
             const pos = layout.customElements?.[c.key] || { x: 50, y: 50 };
             const qrPos = layout.qr || { x: 50, y: 50 };
-            const local = [...toLocalOffset(pos, qrPos, cardAspect), 0];
+            const local = [...toLocalOffset(pos, qrPos, cardAspect), heightToLocalZ(pos.z ?? 0, cardAspect)];
             const canvas = canvasRef.current;
             const proj = projectLocalPoint(pose, focalPxRef.current, canvas.width / 2, canvas.height / 2, local);
             if (!proj) return null;
@@ -1048,7 +1049,7 @@ export default function ArView({ clientId, cardNumber }) {
                   position: 'fixed',
                   left: 0,
                   top: 0,
-                  transform: `translate3d(${proj.x}px, ${proj.y}px, 0) translate(-50%, -50%) scale(${Math.max(proj.scale, 0.75)})`,
+                  transform: `translate3d(${proj.x}px, ${proj.y}px, 0) translate(-50%, -50%) scale(${Math.max(proj.scale, 0.75) * (pos.scale ?? 1)})`,
                   willChange: 'transform',
                 }}
               >

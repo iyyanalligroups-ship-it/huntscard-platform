@@ -819,12 +819,14 @@ router.get('/street-art/shop', async (req, res) => {
         name: doc.name,
         description: doc.description,
         location: doc.location,
+        mapUrl: doc.mapUrl || '',
         imageUrl: doc.imageUrl,
         imageWidth: doc.imageWidth,
         imageHeight: doc.imageHeight,
-        priceAmount: doc.priceAmount,
-        discountPriceAmount: doc.discountPriceAmount,
-        chargeAmount: getMagicArtChargeAmount(doc),
+        // Street Art is not sold: no price, so no cart button anywhere. It shows its name, location and map link.
+        priceAmount: null,
+        discountPriceAmount: null,
+        chargeAmount: null,
         ...serializePack(doc),
         overlays: (doc.overlays || [])
           .filter((o) => o.videoUrl)
@@ -843,7 +845,7 @@ router.get('/street-art/shop', async (req, res) => {
           })),
         active: doc.active,
       }))
-      .filter((piece) => piece.overlays.length > 0 && piece.chargeAmount);
+      .filter((piece) => piece.overlays.length > 0);
     res.set('Cache-Control', 'no-store');
     res.json(await attachAutoBadges(results));
   } catch (err) {
@@ -989,6 +991,7 @@ router.get('/magic-cards', async (req, res) => {
         videoCrop: doc.videoUrl
           ? { x: doc.videoCropX ?? 0, y: doc.videoCropY ?? 0, width: doc.videoCropWidth ?? 1, height: doc.videoCropHeight ?? 1 }
           : resolved.videoCrop || { x: 0, y: 0, width: 1, height: 1 },
+        adVideoUrl: doc.adEnabled && doc.adVideoUrl ? doc.adVideoUrl : null,
       });
     }
 
@@ -1120,6 +1123,7 @@ router.get('/magic-card/:clientId', async (req, res) => {
       // Admin-defined custom components (see AttributeDefinition.magicComponent).
       magicElements,
       buttonTheme: doc.buttonTheme || 'classic',
+      adVideoUrl: doc.adEnabled && doc.adVideoUrl ? doc.adVideoUrl : null,
     });
   } catch (err) {
     res.status(500).json({ error: err.message });

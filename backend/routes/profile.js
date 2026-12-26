@@ -872,6 +872,8 @@ async function serializeMyMagicCard(doc, card) {
     modelInherited,
     audioUrl: plan?.isSpecialEdition ? (doc.audioUrl || null) : null,
     videoCrop: effectiveVideoCrop,
+    adVideoUrl: doc.adVideoUrl || null,
+    adEnabled: Boolean(doc.adEnabled),
     active: Boolean(doc.active),
     qrPosition: { x: doc.qrX ?? 82, y: doc.qrY ?? 82 },
     componentPositions,
@@ -1116,6 +1118,55 @@ router.post('/magic-card/video', requireAuth, uploadGuard(magicCardVideoUpload.s
   } catch (err) {
     const message = err.code === 'LIMIT_FILE_SIZE' ? 'File is too large -- max 80MB.' : err.message;
     res.status(400).json({ error: message });
+  }
+});
+
+// Advertisement video -- shown beside the card in the Magic scan, only while switched on.
+router.post('/magic-card/ad-video', requireAuth, uploadGuard(magicCardVideoUpload.single('video'), '80MB'), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+    const loaded = await loadMyCard(req, res);
+    if (!loaded) return;
+    const doc = await findOrCreateMyMagicCard(req.user.clientId, loaded.cardNumber);
+    const previousUrl = doc.adVideoUrl;
+    doc.adVideoUrl = `${process.env.BACKEND_URL}/uploads/magic-cards/${req.file.filename}`;
+    doc.adEnabled = true; // uploading one means the client wants it on; it can be switched off below
+    await doc.save();
+    if (previousUrl) fs.unlink(path.join(MAGIC_CARDS_DIR, path.basename(previousUrl)), () => {});
+    res.json(await serializeMyMagicCard(doc, loaded.card));
+  } catch (err) {
+    const message = err.code === 'LIMIT_FILE_SIZE' ? 'File is too large -- max 80MB.' : err.message;
+    res.status(400).json({ error: message });
+  }
+});
+
+router.delete('/magic-card/ad-video', requireAuth, async (req, res) => {
+  try {
+    const loaded = await loadMyCard(req, res);
+    if (!loaded) return;
+    const doc = await findOrCreateMyMagicCard(req.user.clientId, loaded.cardNumber);
+    if (doc.adVideoUrl) fs.unlink(path.join(MAGIC_CARDS_DIR, path.basename(doc.adVideoUrl)), () => {});
+    doc.adVideoUrl = null;
+    doc.adEnabled = false;
+    await doc.save();
+    res.json(await serializeMyMagicCard(doc, loaded.card));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/magic-card/ad-enabled', requireAuth, async (req, res) => {
+  try {
+    const loaded = await loadMyCard(req, res);
+    if (!loaded) return;
+    const doc = await findOrCreateMyMagicCard(req.user.clientId, loaded.cardNumber);
+    const enabled = req.body?.enabled === true || req.body?.enabled === 'true';
+    if (enabled && !doc.adVideoUrl) return res.status(400).json({ error: 'Upload an advertisement video first.' });
+    doc.adEnabled = enabled;
+    await doc.save();
+    res.json(await serializeMyMagicCard(doc, loaded.card));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 

@@ -21,13 +21,13 @@ export default function LikedPosters() {
 
   const loading = magic === null || street === null;
   const likedMagic = (magic || []).filter((p) => likedIds.has(String(p._id)));
-  const likedStreet = (street || []).filter((p) => likedIds.has(String(p._id)));
+  const likedStreet = []; // Street Art can no longer be liked
   const empty = !loading && likedMagic.length + likedStreet.length === 0;
 
   return (
     <div>
       <h1 className="page-title" style={{ marginTop: 0 }}>Liked posters</h1>
-      <p className="subtitle">The Magic Posters and Street Art you have hearted. Tap a heart to remove it from this list.</p>
+      <p className="subtitle">The Magic Posters you have hearted. Tap a heart to remove it from this list.</p>
       {error && <div className="error-banner">{error}</div>}
       {loading && !error && <p className="subtitle">Loading…</p>}
 

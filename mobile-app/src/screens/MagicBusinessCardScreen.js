@@ -5,6 +5,7 @@ import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 import { api, publicUrl, resolveAssetUrl } from '../api/client.js';
+import ArLayoutCanvas from '../components/ArLayoutCanvas.js';
 import CardPreview from '../components/CardPreview.js';
 import { Glyph } from '../components/Glyph.js';
 import { ThemePicker } from '../components/MagicThemeSample.js';
@@ -13,6 +14,7 @@ import { pickMedia } from '../components/MediaUploader.js';
 import { downloadAndShare } from '../lib/files.js';
 import { Button, Card, Field, Loading, Message, Pill, Screen, Tabs, Title } from '../components/ui.js';
 import { colors } from '../theme/colors.js';
+import { arLinkValue } from '../lib/arLink.js';
 
 const MAX_VIDEO_BYTES = 80 * 1024 * 1024;
 const MAX_MODEL_BYTES = 50 * 1024 * 1024;
@@ -21,6 +23,8 @@ const CARD_UPLOAD_SIZES = { horizontal: { width: 1004, height: 650 }, vertical: 
 const COMPONENT_DEFS = [{ key: 'contact', label: 'Call' }, { key: 'portfolio', label: 'Portfolio' }, { key: 'social', label: 'Social' }, { key: 'huntsworld', label: 'Huntsworld' }];
 const QR_SWATCHES = ['#000000', '#ffffff', '#0d9394', '#7367f0', '#e58a16', '#111827'];
 const HEX = /^#[0-9a-fA-F]{6}$/;
+// Room around the card for the buttons: above it (-60) and to its right (200) so the advertisement video fits beside it.
+const PLACE_RANGE = { xMin: -50, xMax: 200, yMin: -60, yMax: 180 };
 
 // Same math as MagicBusinessCard.jsx's initialCropForAspect: the largest
 // centred crop of the picked video that matches the card image's aspect.
@@ -46,6 +50,7 @@ export default function MagicBusinessCardScreen({ navigation }) {
   const [card, setCard] = useState(null);
   const [clientId, setClientId] = useState(null);
   const [magicComponents, setMagicComponents] = useState([]);
+  const [ownProfile, setOwnProfile] = useState(null); // only buttons this client has a value for are shown
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [imageDims, setImageDims] = useState(null);
@@ -54,10 +59,14 @@ export default function MagicBusinessCardScreen({ navigation }) {
   const [qrTransparent, setQrTransparent] = useState(false);
   const [saveStatus, setSaveStatus] = useState('');
   const previewRef = useRef(null);
+  const scrollRef = useRef(null);
+  const [selKey, setSelKey] = useState(null); // the button last tapped in the placement preview -- its controls are highlighted
+  const [dragging, setDragging] = useState(false);
+  const sectionY = useRef({}); // y of the AR components card and of each button's controls, for the tap-to-jump
 
   useFocusEffect(useCallback(() => {
     api.getMyCards().then((list) => { setCards(list); setSelected((c) => c ?? list[0]?.cardNumber ?? null); }).catch((err) => setError(err.message));
-    api.getProfile().then((p) => setClientId(p.clientId)).catch(() => {});
+    api.getProfile().then((p) => { setClientId(p.clientId); setOwnProfile(p); }).catch(() => {});
     api.getAttributeDefinitions().then((all) => setMagicComponents(all.filter((a) => a.magicComponent))).catch(() => {});
   }, []));
 
@@ -87,7 +96,15 @@ export default function MagicBusinessCardScreen({ navigation }) {
   const merge = (updated) => setCard((prev) => ({ ...prev, ...updated }));
   const guard = (key, fn) => async () => { setError(''); setBusy(key); try { await fn(); } catch (err) { setError(err.message); } finally { setBusy(''); } };
 
-  const allComponents = useMemo(() => [...COMPONENT_DEFS, ...magicComponents.map((c) => ({ key: c.key, label: c.label }))], [magicComponents]);
+  // Same rule as the live scan and the website: a button exists only when this client has a value for it.
+  const allComponents = useMemo(() => {
+    const p = ownProfile;
+    const has = {
+      contact: Boolean(p?.phone || p?.publicEmail), portfolio: Boolean(p?.portfolioUrl),
+      social: Boolean(p?.instagramUrl || p?.twitterUrl || p?.whatsapp), huntsworld: Boolean(p?.huntsworldUrl),
+    };
+    return [...COMPONENT_DEFS.filter((d) => has[d.key]), ...magicComponents.filter((c) => arLinkValue(p, c.key)).map((c) => ({ key: c.key, label: c.label }))];
+  }, [magicComponents, ownProfile]);
   const isBuiltin = (key) => COMPONENT_DEFS.some((d) => d.key === key);
   const getPos = (key) => card?.componentPositions?.[key] || card?.magicElements?.[key] || { x: 50, y: 120, z: 0, rotation: 0 };
   function setPos(key, patch) {
@@ -120,6 +137,22 @@ export default function MagicBusinessCardScreen({ navigation }) {
     if (asset.size && asset.size > MAX_MODEL_BYTES) throw new Error('That 3D model is over 50MB -- pick a smaller one.');
     merge(await api.uploadMyMagicCardModel(asset, selected));
   });
+
+  const chooseAdVideo = guard('adVideo', async () => {
+    const asset = await pickMedia({ kind: 'video' });
+    if (!asset) return;
+    if (asset.fileSize && asset.fileSize > MAX_VIDEO_BYTES) throw new Error('That video is over 80MB -- pick a smaller one.');
+    merge(await api.uploadMyMagicCardAdVideo(asset, selected));
+  });
+  const removeAdVideo = guard('rmAd', async () => merge(await api.removeMyMagicCardAdVideo(selected)));
+  const toggleAd = guard('adToggle', async () => merge(await api.setMyMagicCardAdEnabled(!card?.adEnabled, selected)));
+
+  // A tap on a button in the placement preview: highlight its controls and scroll down to them.
+  const jumpTo = (key) => {
+    setSelKey(key);
+    const y = (sectionY.current.card ?? 0) + (sectionY.current[key] ?? 0);
+    scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
+  };
 
   const toggleActive = guard('active', async () => merge(card?.active ? await api.deactivateMyMagicCard(selected) : await api.activateMyMagicCard(selected)));
   const removeVideo = guard('rmVideo', async () => merge(await api.removeMyMagicCardVideo(selected)));
@@ -163,7 +196,7 @@ export default function MagicBusinessCardScreen({ navigation }) {
   const qrPos = card?.qrPosition || { x: 78, y: 80 };
   const aspect = imageDims ? imageDims.width / imageDims.height : card?.cardType === 'vertical' ? CARD_MM.height / CARD_MM.width : CARD_MM.width / CARD_MM.height;
 
-  return <Screen>
+  return <Screen scrollRef={scrollRef} scrollEnabled={!dragging}>
     <Title subtitle={card?.available ? "Your card's design, an AR video that plays on it, and where the AR buttons float." : "Magic Business Card isn't available for this card yet."}>Magic Business Card</Title>
     {picker}
     <Message>{error}</Message>
@@ -214,15 +247,46 @@ export default function MagicBusinessCardScreen({ navigation }) {
 
     </Card>
 
-    {card?.imageUrl ? <Card style={{ gap: 12 }}>
+    {card?.available ? <Card style={{ gap: 10 }}>
+      <Text style={styles.cardTitle}>Advertisement video</Text>
+      <Text style={styles.hint}>Opens beside the card when it is scanned: the video slides out from the card's right edge, its width growing left to right, and plays on a loop. MP4/MOV up to 80MB. Switch it off any time without losing the upload.</Text>
+      {card?.adVideoUrl ? <NativeVideo uri={card.adVideoUrl} style={{ width: '100%', aspectRatio: 16 / 9, backgroundColor: '#000', borderRadius: 12 }} muted /> : null}
+      <View style={styles.btnRow}>
+        <Button compact kind="secondary" icon="upload" title={busy === 'adVideo' ? 'Uploading…' : card?.adVideoUrl ? 'Replace video' : 'Upload video'} disabled={busy === 'adVideo'} onPress={chooseAdVideo} />
+        {card?.adVideoUrl ? <Button compact kind={card?.adEnabled ? 'primary' : 'secondary'} icon={card?.adEnabled ? 'check' : undefined} title={card?.adEnabled ? 'Enabled -- turn off' : 'Turn on'} disabled={busy === 'adToggle'} onPress={toggleAd} /> : null}
+        {card?.adVideoUrl ? <Button compact kind="danger" icon="trash" title="Remove" disabled={busy === 'rmAd'} onPress={removeAdVideo} /> : null}
+      </View>
+    </Card> : null}
+
+    {card?.modelUrl && !card?.modelInherited ? <Card style={{ gap: 10 }}>
+      <Text style={styles.cardTitle}>3D model (no longer used)</Text>
+      <Text style={styles.hint}>3D models can't be added to a Magic Business Card any more. This card still has an older one saved -- delete it.</Text>
+      <Button compact kind="danger" icon="trash" title={busy === 'rmModel' ? 'Deleting…' : 'Delete 3D model'} disabled={busy === 'rmModel'} onPress={removeModel} style={{ alignSelf: 'flex-start' }} />
+    </Card> : null}
+
+    {card?.imageUrl ? <Card style={{ gap: 12 }} onLayout={(e) => { sectionY.current.card = e.nativeEvent.layout.y; }}>
       <Text style={styles.cardTitle}>AR components</Text>
       <Text style={styles.hint}>Call, Portfolio, Social, and any extra fields admin has marked for Magic -- shown as rectangular buttons that float with your card when someone scans it in Magic mode. Set where each sits (X across, Y down, as % of the card), how high it floats off the card toward the viewer, and its rotation, then save.</Text>
+      <ArLayoutCanvas
+        cardUri={card.imageUrl}
+        aspect={aspect}
+        range={PLACE_RANGE}
+        items={allComponents.map(({ key, label }) => ({ key, label, pos: { x: getPos(key).x ?? 50, y: getPos(key).y ?? 120 } }))}
+        selectedKey={selKey}
+        onSelect={setSelKey}
+        onTap={jumpTo}
+        onDragPosition={setPos}
+        onDragStateChange={setDragging}
+        adUri={card?.adVideoUrl}
+        adEnabled={card?.adEnabled}
+      />
+      <Text style={styles.hint}>Drag a button to place it -- there is room above the card and to its right{card?.adVideoUrl ? ', where the advertisement video opens' : ''}. Tap one to jump to its controls.</Text>
       {allComponents.map(({ key, label }) => {
         const pos = getPos(key);
-        return <View key={key} style={styles.component}>
+        return <View key={key} onLayout={(e) => { sectionY.current[key] = e.nativeEvent.layout.y; }} style={[styles.component, selKey === key && styles.componentOn]}>
           <Text style={styles.componentName}>{label}</Text>
-          <Step label="Across (X)" value={pos.x ?? 50} display={`${Math.round(pos.x ?? 50)}%`} onMinus={() => setPos(key, { x: Math.max(-50, (pos.x ?? 50) - 5) })} onPlus={() => setPos(key, { x: Math.min(150, (pos.x ?? 50) + 5) })} minDisabled={(pos.x ?? 50) <= -50} plusDisabled={(pos.x ?? 50) >= 150} />
-          <Step label="Down (Y)" value={pos.y ?? 120} display={`${Math.round(pos.y ?? 120)}%`} onMinus={() => setPos(key, { y: Math.max(0, (pos.y ?? 120) - 5) })} onPlus={() => setPos(key, { y: Math.min(180, (pos.y ?? 120) + 5) })} minDisabled={(pos.y ?? 120) <= 0} plusDisabled={(pos.y ?? 120) >= 180} />
+          <Step label="Across (X)" value={pos.x ?? 50} display={`${Math.round(pos.x ?? 50)}%`} onMinus={() => setPos(key, { x: Math.max(-50, (pos.x ?? 50) - 5) })} onPlus={() => setPos(key, { x: Math.min(200, (pos.x ?? 50) + 5) })} minDisabled={(pos.x ?? 50) <= -50} plusDisabled={(pos.x ?? 50) >= 200} />
+          <Step label="Down (Y)" value={pos.y ?? 120} display={`${Math.round(pos.y ?? 120)}%`} onMinus={() => setPos(key, { y: Math.max(-60, (pos.y ?? 120) - 5) })} onPlus={() => setPos(key, { y: Math.min(180, (pos.y ?? 120) + 5) })} minDisabled={(pos.y ?? 120) <= -60} plusDisabled={(pos.y ?? 120) >= 180} />
           <Step label="Height" value={pos.z ?? 0} display={`${pos.z ?? 0}%`} onMinus={() => setPos(key, { z: Math.max(0, (pos.z ?? 0) - 5) })} onPlus={() => setPos(key, { z: Math.min(100, (pos.z ?? 0) + 5) })} minDisabled={(pos.z ?? 0) <= 0} plusDisabled={(pos.z ?? 0) >= 100} />
           <Step label="Rotation" value={pos.rotation ?? 0} display={`${pos.rotation ?? 0}°`} onMinus={() => setPos(key, { rotation: ((((pos.rotation ?? 0) - 15 + 180) % 360) + 360) % 360 - 180 })} onPlus={() => setPos(key, { rotation: ((((pos.rotation ?? 0) + 15 + 180) % 360) + 360) % 360 - 180 })} />
         </View>;
@@ -243,7 +307,7 @@ const styles = StyleSheet.create({
   qr: { width: 150, height: 150, backgroundColor: '#fff', borderRadius: 8 }, divider: { height: 1, backgroundColor: colors.panelBorder }, btnRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   empty: { width: '100%', backgroundColor: '#000', borderRadius: 14, alignItems: 'center', justifyContent: 'center', padding: 12 },
   modelBox: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, backgroundColor: colors.panelRaised },
-  component: { gap: 4, padding: 12, borderRadius: 12, backgroundColor: colors.panelRaised }, componentName: { color: colors.holoCyan, fontWeight: '800', marginBottom: 2 },
+  component: { gap: 4, padding: 12, borderRadius: 12, backgroundColor: colors.panelRaised, borderWidth: 2, borderColor: 'transparent' }, componentOn: { borderColor: colors.holoCyan }, componentName: { color: colors.holoCyan, fontWeight: '800', marginBottom: 2 },
   themeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, themeTile: { width: '48%', borderRadius: 12, borderWidth: 2, borderColor: colors.panelBorder, backgroundColor: colors.panelRaised, padding: 8, gap: 6, alignItems: 'center' },
   themeTileOn: { borderColor: colors.holoCyan }, themeSample: { minHeight: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: '#8a93a8', borderRadius: 8, alignSelf: 'stretch' }, themeName: { color: colors.text, fontSize: 12, fontWeight: '700' },
   step: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2 }, stepLabel: { color: colors.textDim, fontSize: 12, flex: 1 },

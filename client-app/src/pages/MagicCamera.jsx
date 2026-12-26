@@ -641,6 +641,7 @@ export default function MagicCamera() {
           postMatrix: new THREE.Matrix4(),
           videoEls: [],
           pendingActivators: [], // lazy overlay loaders, run on this target's first find
+          adMeshes: [], // advertisement video planes: slide out to the right of the card each time it is found
           initialized: false,
           targetMatrix: new THREE.Matrix4(),
           stuckFrames: 0,
@@ -809,6 +810,8 @@ export default function MagicCamera() {
             entry.anchorGroup.visible = true;
             if (!foundFlags[targetIndex]) {
               foundFlags[targetIndex] = true;
+              const nowMs = performance.now();
+              entry.adMeshes.forEach((m) => { m.userData.start = nowMs; });
               // Sound plays only for Special Edition cards (or Magic Art with overlays) while tracked
               const isSpecial = Boolean(target?.isSpecialEdition || target?.overlays);
               entry.pendingActivators.splice(0).forEach((run) => run());
@@ -828,6 +831,7 @@ export default function MagicCamera() {
             if (foundFlags[targetIndex]) {
               foundFlags[targetIndex] = false;
               entry.videoEls.forEach((v) => { v.muted = true; });
+              entry.adMeshes.forEach((m) => { m.userData.start = null; m.scale.x = 0.0001; });
               // Only drop back to "scanning" once NOTHING is tracked --
               // avoids flicker if tracking briefly overlaps while
               // switching between two nearby pieces.
@@ -957,6 +961,41 @@ export default function MagicCamera() {
           if (lazyLoad) entry.pendingActivators.push(activate);
           else activate();
         });
+
+        // Advertisement video (Magic Business Card only): a plane just right of the card whose width grows from the
+        // card's edge outwards when the card is found. Plays muted on a loop.
+        if (piece.adVideoUrl) {
+          const adVideo = document.createElement('video');
+          adVideo.crossOrigin = 'anonymous';
+          adVideo.loop = true;
+          adVideo.muted = true;
+          adVideo.playsInline = true;
+          adVideo.preload = 'auto';
+          arVideoEls.push(adVideo);
+          const lazyAd = targets.length > 1;
+          const startAd = () => {
+            if (lazyAd) adVideo.src = piece.adVideoUrl;
+            startArVideo(adVideo)
+              .then(() => {
+                const adW = 0.9; // card widths
+                const ratio = adVideo.videoWidth && adVideo.videoHeight ? adVideo.videoHeight / adVideo.videoWidth : 9 / 16;
+                const adH = Math.min(adW * ratio, fullHeightUnits);
+                const geometry = new THREE.PlaneGeometry(adW, adH);
+                geometry.translate(adW / 2, 0, 0); // left edge at the origin, so scaling X grows it left to right
+                const texture = new THREE.VideoTexture(adVideo);
+                texture.colorSpace = THREE.SRGBColorSpace;
+                const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide }));
+                mesh.position.set(0.5 + 0.02, fullHeightUnits / 2 - adH / 2, 0.001); // beside the card, top edges level
+                mesh.scale.x = 0.0001;
+                mesh.userData.start = performance.now();
+                entry.anchorGroup.add(mesh);
+                entry.adMeshes.push(mesh);
+              })
+              .catch((err) => console.warn('Could not play the advertisement video:', err));
+          };
+          if (lazyAd) entry.pendingActivators.push(startAd);
+          else { adVideo.src = piece.adVideoUrl; startAd(); }
+        }
       });
       arVideoElsRef.current = arVideoEls;
 
@@ -972,7 +1011,13 @@ export default function MagicCamera() {
         // (every rAF) rather than in onUpdate (~30fps) doubles the
         // effective smoothing rate and eliminates the residual jitter
         // that was still visible at 30fps-only interpolation.
+        const adNow = performance.now();
         targetEntries.forEach((entry) => {
+          entry.adMeshes.forEach((m) => {
+            const t = m.userData.start == null ? 0 : Math.min(1, (adNow - m.userData.start - 400) / 1100); // short pause, then slide open
+            const eased = 1 - Math.pow(1 - Math.max(0, t), 3);
+            m.scale.x = Math.max(0.0001, eased);
+          });
           if (entry.initialized && entry.anchorGroup.visible) {
             entry.targetMatrix.decompose(_tPos, _tQuat, _tScale);
             entry.anchorGroup.matrix.decompose(_cPos, _cQuat, _cScale);
@@ -1009,6 +1054,8 @@ export default function MagicCamera() {
         if (clientId && entry?.anchorGroup.visible && pillLayoutRef.current.length) {
           const cw = window.innerWidth;
           const ch = window.innerHeight;
+          const canvasW = canvas.width;
+          const canvasH = canvas.height;
           // Real perspective scale for each button, not just its
           // projected screen POSITION -- these are flat DOM overlays with
           // a fixed CSS size, so without this a row that recedes into the
@@ -1027,7 +1074,15 @@ export default function MagicCamera() {
             worldHelper.copy(local).applyMatrix4(entry.anchorGroup.matrix);
             const scale = Math.max(0.4, Math.min(2.5, centerDist / worldHelper.length()));
             ndcHelper.copy(worldHelper).project(camera);
-            return { id, x: ((ndcHelper.x + 1) / 2) * cw, y: ((1 - ndcHelper.y) / 2) * ch, visible: ndcHelper.z <= 1, rotation, scale };
+            // The camera video and the 3D canvas are both shown with object-fit: cover, which crops whatever overflows the screen
+            // (a landscape camera frame on a portrait phone loses its sides). NDC covers the WHOLE frame, so mapping it straight
+            // onto the window drifted every button toward/away from the card centre. Map it through the same cover transform.
+            const vw = canvasW || cw;
+            const vh = canvasH || ch;
+            const cover = Math.max(cw / vw, ch / vh);
+            const px = ((ndcHelper.x + 1) / 2) * vw;
+            const py = ((1 - ndcHelper.y) / 2) * vh;
+            return { id, x: cw / 2 + (px - vw / 2) * cover, y: ch / 2 + (py - vh / 2) * cover, visible: ndcHelper.z <= 1, rotation, scale };
           });
           setPillScreens(next);
         } else if (clientId && pillLayoutRef.current.length) {

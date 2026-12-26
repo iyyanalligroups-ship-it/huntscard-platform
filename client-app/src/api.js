@@ -369,6 +369,23 @@ export const api = {
     });
     return parseUploadResponse(res);
   },
+  // Advertisement video: slides out beside the card in the Magic scan, only while switched on.
+  uploadMyMagicCardAdVideo: async (file, cardNumber) => {
+    const formData = new FormData();
+    formData.append('video', file);
+    if (cardNumber) formData.append('cardNumber', cardNumber);
+    const token = getToken();
+    const res = await fetch(`${API_URL}/api/profile/magic-card/ad-video`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData,
+    });
+    return parseUploadResponse(res);
+  },
+  removeMyMagicCardAdVideo: (cardNumber) =>
+    request(`/api/profile/magic-card/ad-video${cardNumber ? `?card=${cardNumber}` : ''}`, { method: 'DELETE' }),
+  setMyMagicCardAdEnabled: (enabled, cardNumber) =>
+    request('/api/profile/magic-card/ad-enabled', { method: 'POST', body: { enabled, cardNumber } }),
   removeMyMagicCardVideo: (cardNumber) =>
     request(`/api/profile/magic-card/video${cardNumber ? `?card=${cardNumber}` : ''}`, { method: 'DELETE' }),
   // Optional 3D model shown anchored to the tracked card in Magic Camera,

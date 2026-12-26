@@ -280,6 +280,10 @@ export const api = {
   deactivateMyMagicCard: (cardNumber) => request('/api/profile/magic-card/deactivate', { method: 'POST', body: { cardNumber } }),
   uploadMyMagicCardVideo: (asset, crop, cardNumber) =>
     upload('/api/profile/magic-card/video', asset, 'video', { cropX: crop.x, cropY: crop.y, cropWidth: crop.width, cropHeight: crop.height, cardNumber }),
+  // Advertisement video: opens beside the card in the Magic scan, only while switched on.
+  uploadMyMagicCardAdVideo: (asset, cardNumber) => upload('/api/profile/magic-card/ad-video', asset, 'video', { cardNumber }),
+  removeMyMagicCardAdVideo: (cardNumber) => request(`/api/profile/magic-card/ad-video${qs({ card: cardNumber })}`, { method: 'DELETE' }),
+  setMyMagicCardAdEnabled: (enabled, cardNumber) => request('/api/profile/magic-card/ad-enabled', { method: 'POST', body: { enabled, cardNumber } }),
   removeMyMagicCardVideo: (cardNumber) => request(`/api/profile/magic-card/video${qs({ card: cardNumber })}`, { method: 'DELETE' }),
   uploadMyMagicCardModel: (asset, cardNumber) => upload('/api/profile/magic-card/model', asset, 'model', { cardNumber }),
   removeMyMagicCardModel: (cardNumber) => request(`/api/profile/magic-card/model${qs({ card: cardNumber })}`, { method: 'DELETE' }),

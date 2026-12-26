@@ -7793,3 +7793,19 @@ html body .mbc-ctrl-card .mbc-step-input { width: 54px; height: 30px; padding: 0
 html body .mbc-ctrl-card .mbc-step-input:focus { outline: none; border-color: var(--brand-accent, #14b8a6); box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.2); }
 .mbc-step-suffix { font-size: 12px; font-weight: 700; color: var(--text-muted, #64748b); min-width: 10px; }
 html body .mbc-ctrl-card .mbc-reset { grid-column: 1 / -1; justify-self: center; width: 28px; height: 28px; }
+
+/* Advertisement video preview in the Magic Business Card editor: width grows from the card's edge, on a loop. */
+.mbc-ad-preview { transform-origin: left center; animation: mbc-ad-open 4s ease-in-out infinite; }
+@keyframes mbc-ad-open { 0%, 8% { transform: scaleX(0.02); } 35%, 85% { transform: scaleX(1); } 100% { transform: scaleX(0.02); } }
+
+/* Control cards: the name gets its own full-width row on top so it is never cut short ("C…"), the controls sit centred below. */
+.mbc-ctrl-card { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+.mbc-ctrl-card .mbc-ctrl-label { max-width: 100%; text-align: center; }
+
+/* The control cards of the icon last clicked in the preview. */
+.mbc-ctrl-card.mbc-ctrl-selected { border-color: var(--brand-accent, #14b8a6); box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.28); }
+
+/* AR Layout: the controls of the model/video handle last clicked in a preview. */
+.mbc-ctrl-section.mbc-ctrl-section-selected { outline: 2px solid var(--brand-accent, #14b8a6); outline-offset: 6px; border-radius: 14px; }
+
+.mbc-ctrl-icon-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-bottom: 12px; padding: 4px; }

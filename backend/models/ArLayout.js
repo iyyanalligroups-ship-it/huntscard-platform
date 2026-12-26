@@ -30,6 +30,8 @@ const elementPositionSchema = new mongoose.Schema(
     x: { type: Number, min: POSITION_MIN, max: POSITION_MAX, default: 50 },
     y: { type: Number, min: POSITION_MIN, max: POSITION_MAX, default: 50 },
     z: { type: Number, min: HEIGHT_MIN, max: HEIGHT_MAX, default: 0 },
+    // Size of an icon/button (1 = normal). Only the round icons use it; the model and video have their own scale fields.
+    scale: { type: Number, min: 0.5, max: 3, default: 1 },
   },
   { _id: false }
 );

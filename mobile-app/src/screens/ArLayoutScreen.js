@@ -1,13 +1,13 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { api, publicUrl, resolveAssetUrl } from '../api/client.js';
+import { api, publicUrl } from '../api/client.js';
 import ArLayoutCanvas from '../components/ArLayoutCanvas.js';
 import { Glyph } from '../components/Glyph.js';
-import { ThemePicker } from '../components/MagicThemeSample.js';
 import { Button, Card, Loading, Message, Screen, Stepper, Tabs, Title } from '../components/ui.js';
 import { downloadAndShare } from '../lib/files.js';
 import { cardAspect } from '../lib/format.js';
+import { arLinkValue } from '../lib/arLink.js';
 import { navigate } from '../navigation/navigationRef.js';
 import { colors } from '../theme/colors.js';
 
@@ -43,12 +43,8 @@ export default function ArLayoutScreen({ navigation }) {
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [selKey, setSelKey] = useState('video');
-  const chooseTheme = async (theme) => {
-    const before = layout?.buttonTheme || 'classic';
-    if (theme === before) return;
-    setError(''); setLayout((p) => ({ ...p, buttonTheme: theme }));
-    try { await api.saveMyArLayout({ buttonTheme: theme }, selected); } catch (err) { setLayout((p) => ({ ...p, buttonTheme: before })); setError(err.message); }
-  };
+  const scrollRef = useRef(null);
+  const sectionY = useRef({}); // y of each controls card, so a tap on a handle can scroll down to its controls
 
   const load = useCallback(async () => {
     try {
@@ -72,6 +68,13 @@ export default function ArLayoutScreen({ navigation }) {
   const set = (key) => (value) => setLayout((prev) => ({ ...prev, [key]: value }));
   const setPos = useCallback((key, pos) => setLayout((prev) => ({ ...prev, [key]: { ...(prev?.[key] || {}), ...pos } })), []);
   const setZ = (key) => (z) => setLayout((prev) => ({ ...prev, [key]: { ...(prev?.[key] || {}), z: clampHeight(z) } }));
+  const setScale = (key) => (scale) => setLayout((prev) => ({ ...prev, [key]: { ...(prev?.[key] || {}), scale: Math.min(3, Math.max(0.5, round2(scale))) } }));
+  // A plain tap on a handle in the layout: highlight its controls and scroll down to them.
+  const jumpTo = (key) => {
+    setSelKey(key);
+    const y = sectionY.current[key];
+    if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
+  };
 
   const hasVideo = Boolean(profile?.arBannerUrl || profile?.arVideoUrl);
   const hasModel = Boolean(profile?.arModelUrl);
@@ -82,7 +85,7 @@ export default function ArLayoutScreen({ navigation }) {
     const all = [...visible, ...arComponents.map((c) => [c.key, c.label])];
     return [
       { key: 'qr', label: 'QR', pos: { x: layout.qr?.x ?? 50, y: layout.qr?.y ?? 50 }, fixed: true },
-      ...all.map(([key, label]) => ({ key, label, pos: { x: layout[key]?.x ?? 50, y: layout[key]?.y ?? 120 } })),
+      ...all.map(([key, label]) => ({ key, label, scale: key === 'video' || key === 'model' ? 1 : layout[key]?.scale ?? 1, pos: { x: layout[key]?.x ?? 50, y: layout[key]?.y ?? 120 } })),
     ];
   }, [layout, hasVideo, hasModel, arComponents]);
 
@@ -123,18 +126,23 @@ export default function ArLayoutScreen({ navigation }) {
   </Screen>;
   if (!layout) return <Screen><Title>AR Layout</Title>{picker}<Loading /></Screen>;
 
-  return <Screen scrollEnabled={!dragging}>
+  // Round icons that exist for this client (same "no value, no icon" rule as the scan).
+  const iconList = [
+    (profile?.phone || profile?.publicEmail) && ['contact', 'Call'],
+    profile?.portfolioUrl && ['portfolio', 'Portfolio'],
+    (profile?.instagramUrl || profile?.twitterUrl || profile?.whatsapp || profile?.phone) && ['social', 'Social'],
+    profile?.huntsworldUrl && ['huntsworld', 'Huntsworld'],
+    ...arComponents.filter((c) => arLinkValue(profile, c.key)).map((c) => [c.key, c.label || c.key]),
+  ].filter(Boolean);
+  const cardStyle = (key) => [{ gap: 6 }, selKey === key && { borderWidth: 2, borderColor: colors.holoCyan }];
+
+  return <Screen scrollRef={scrollRef} scrollEnabled={!dragging}>
     <Title subtitle={`Showing the ${card.qrSide === 'back' ? 'back' : 'front'} side where this card's QR is printed. The QR code is the anchor a phone locks onto when scanning -- its position is fixed. Drag anything else to where you want it to float relative to that QR.`}>AR Layout</Title>
     {picker}
-    <Card style={{ gap: 10 }}>
-      <Text style={styles.cardTitle}>Button style</Text>
-      <Text style={styles.hint}>How the buttons look in the AR scan. Every style except Classic shows just the logo. Saved as soon as you tap.</Text>
-      <ThemePicker value={layout?.buttonTheme} onChoose={chooseTheme} />
-    </Card>
     <Card style={{ gap: 10 }} >
       <Text style={styles.cardTitle}>Layout</Text>
       <Text style={styles.hint}>Drag an element to reposition it. Positions are percentages of the card, the same values the website editor uses.</Text>
-      <ArLayoutCanvas cardUri={card.cardDesignUrl} aspect={cardAspect(card.shape)} items={items} selectedKey={selKey} onSelect={setSelKey} onDragPosition={setPos} onDragStateChange={setDragging} />
+      <ArLayoutCanvas cardUri={card.cardDesignUrl} aspect={cardAspect(card.shape)} items={items} selectedKey={selKey} onSelect={setSelKey} onTap={jumpTo} onDragPosition={setPos} onDragStateChange={setDragging} />
       {selItem ? <View style={styles.nudge}>
         <View style={{ flex: 1 }}>
           <Text style={styles.nudgeLabel}>Selected: {selItem.label}</Text>
@@ -153,7 +161,17 @@ export default function ArLayoutScreen({ navigation }) {
       <Button kind="secondary" icon="scan" title="Open scan preview (live AR)" onPress={() => navigate('AR Experience', { clientId: profile.clientId, cardNumber: selected })} />
     </Card>
 
-    {hasModel ? <Card style={{ gap: 6 }}>
+    {iconList.length ? <Card style={{ gap: 6 }}>
+      <Text style={styles.cardTitle}>Icon controls</Text>
+      <Text style={styles.hint}>Tap an icon in the layout above to jump to its controls.</Text>
+      {iconList.map(([key, label]) => <View key={key} onLayout={(e) => { sectionY.current[key] = e.nativeEvent.layout.y + (sectionY.current.icons ?? 0); }} style={[{ gap: 4, padding: 8, borderRadius: 12, borderWidth: 2, borderColor: 'transparent' }, selKey === key && { borderColor: colors.holoCyan }]}>
+        <Text style={styles.nudgeLabel}>{label}</Text>
+        <Control label="Height off card" value={layout[key]?.z ?? 0} onChange={setZ(key)} step={HEIGHT_STEP} min={0} max={100} display={`${layout[key]?.z ?? 0}%`} />
+        <Control label="Size" value={layout[key]?.scale ?? 1} onChange={setScale(key)} step={SCALE_STEP} min={0.5} max={3} display={(layout[key]?.scale ?? 1).toFixed(1)} />
+      </View>)}
+    </Card> : null}
+
+    {hasModel ? <Card style={cardStyle('model')} onLayout={(e) => { sectionY.current.model = e.nativeEvent.layout.y; }}>
       <Text style={styles.cardTitle}>3D Model controls</Text>
       <Control label="Rotate left/right" value={layout.modelRotationY ?? 0} onChange={set('modelRotationY')} step={ROTATE_STEP} min={-180} max={180} display={`${Math.round(layout.modelRotationY ?? 0)}°`} />
       <Control label="Rotate up/down" value={layout.modelRotationX ?? 0} onChange={set('modelRotationX')} step={ROTATE_STEP} min={-90} max={90} display={`${Math.round(layout.modelRotationX ?? 0)}°`} />
@@ -162,7 +180,7 @@ export default function ArLayoutScreen({ navigation }) {
       <Control label="Size" value={layout.modelScale ?? 1} onChange={set('modelScale')} step={SCALE_STEP} min={MODEL_SCALE_MIN} max={MODEL_SCALE_MAX} display={(layout.modelScale ?? 1).toFixed(1)} />
     </Card> : null}
 
-    {hasVideo ? <Card style={{ gap: 6 }}>
+    {hasVideo ? <Card style={cardStyle('video')} onLayout={(e) => { sectionY.current.video = e.nativeEvent.layout.y; }}>
       <Text style={styles.cardTitle}>AR Video / Photo controls</Text>
       <Control label="Rotate left/right" value={layout.videoRotationY ?? 0} onChange={set('videoRotationY')} step={ROTATE_STEP} min={-180} max={180} display={`${Math.round(layout.videoRotationY ?? 0)}°`} />
       <Control label="Rotate up/down" value={layout.videoRotationX ?? 0} onChange={set('videoRotationX')} step={ROTATE_STEP} min={-90} max={90} display={`${Math.round(layout.videoRotationX ?? 0)}°`} />

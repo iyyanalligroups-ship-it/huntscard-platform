@@ -127,8 +127,8 @@ const ELEMENTS = [
   { key: 'huntsworld', label: 'Huntsworld Link', color: '#f5a524' },
 ];
 
-export default function ArScanPreview({ profile, layout, arComponents = [], editable = false, onDragPosition }) {
-  const buttonTheme = themeOf(layout?.buttonTheme);
+export default function ArScanPreview({ profile, layout, arComponents = [], editable = false, onDragPosition, onSelect }) {
+  const buttonTheme = themeOf('classic');
   const iconTheme = isIconTheme(buttonTheme);
   const wrapRef = useRef(null);
   const canvasRef = useRef(null);
@@ -407,6 +407,7 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
     const press = pressRef.current;
     pressRef.current = null;
     if (press && !press.moved && press.key === 'social') setSocialMenuOpen((open) => !open);
+    if (press && !press.moved) onSelect?.(press.key); // a plain click on an icon/handle, not a drag
     setDragging(null);
   }
   const dragHandlers = (key) => ({
@@ -665,6 +666,7 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
 
     if (bannerType === 'video') {
       const videoEl = document.createElement('video');
+      videoEl.crossOrigin = 'anonymous'; // the file is served from another origin (the API); without this WebGL can't read the frames and the plane stays black
       videoEl.muted = true;
       videoEl.loop = true;
       videoEl.playsInline = true;
@@ -771,7 +773,7 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
         if (el.key === 'portfolio' && !profile?.portfolioUrl) return null;
         if (el.key === 'huntsworld' && !profile?.huntsworldUrl) return null;
         const pos = layout[el.key] || { x: 50, y: 50 };
-        const proj = projectWorldPoint(...toLocalOffset(pos, qrPos, cardAspect));
+        const proj = projectWorldPoint(...toLocalOffset(pos, qrPos, cardAspect), heightToLocalZ(pos.z ?? 0, cardAspect));
         if (!proj) return null;
         const iconUrl = icons?.[el.key];
         return (
@@ -782,7 +784,7 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
               position: 'absolute',
               left: 0,
               top: 0,
-              transform: `translate3d(${proj.x}px, ${proj.y}px, 0) translate(-50%, -50%)`,
+              transform: `translate3d(${proj.x}px, ${proj.y}px, 0) translate(-50%, -50%) scale(${pos.scale ?? 1})`,
               cursor: editable ? (dragging === el.key ? 'grabbing' : 'grab') : undefined,
               touchAction: editable ? 'none' : undefined,
               zIndex: dragging === el.key ? 10 : 1,
@@ -883,7 +885,7 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
         // ArViewMindAR.jsx) at all.
         if (!arLinkValue(profile, c.key)) return null;
         const pos = layout[c.key] || { x: 50, y: 50 };
-        const proj = projectWorldPoint(...toLocalOffset(pos, qrPos, cardAspect));
+        const proj = projectWorldPoint(...toLocalOffset(pos, qrPos, cardAspect), heightToLocalZ(pos.z ?? 0, cardAspect));
         if (!proj) return null;
         const iconUrl = icons?.[c.key];
         return (
@@ -894,7 +896,7 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
               position: 'absolute',
               left: 0,
               top: 0,
-              transform: `translate3d(${proj.x}px, ${proj.y}px, 0) translate(-50%, -50%)`,
+              transform: `translate3d(${proj.x}px, ${proj.y}px, 0) translate(-50%, -50%) scale(${pos.scale ?? 1})`,
               cursor: editable ? (dragging === c.key ? 'grabbing' : 'grab') : undefined,
               touchAction: editable ? 'none' : undefined,
               zIndex: dragging === c.key ? 10 : 1,

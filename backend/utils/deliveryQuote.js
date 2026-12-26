@@ -34,7 +34,8 @@ async function loadPosterPieces(artIds) {
   ]);
   const byId = {};
   for (const p of magic) byId[p._id.toString()] = { piece: p, kind: 'magic' };
-  for (const p of street) byId[p._id.toString()] = { piece: p, kind: 'street' };
+  // Street Art is no longer sold, so it never resolves into a cart line (an old cart item for one is rejected as not found).
+  void street;
   return byId;
 }
 

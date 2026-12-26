@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Heart, ShoppingCart } from 'lucide-react';
+import { Check, Heart, MapPin, ShoppingCart } from 'lucide-react';
 import { api } from '../api.js';
 import { useCart } from '../cart.jsx';
 import { usePosterLike } from '../posterLikes.js';
@@ -35,10 +35,14 @@ function PosterShopCard({ piece, kind, basePath, fallbackName }) {
   return (
     <article className="ss-card">
       <div className="ss-media-wrap">
+      {kind === 'street' ? (
+        <div className="ss-media"><img src={piece.imageUrl} alt={name} loading="lazy" /></div>
+      ) : (
       <Link to={to} className="ss-media" aria-label={`${name} - view details`}>
         <img src={piece.imageUrl} alt={name} loading="lazy" />
       </Link>
-        <button
+      )}
+        {kind !== 'street' && <button
           type="button"
           className={`ss-like${like.liked ? ' is-on' : ''}`}
           aria-pressed={like.liked}
@@ -47,14 +51,23 @@ function PosterShopCard({ piece, kind, basePath, fallbackName }) {
         >
           <Heart size={16} fill={like.liked ? 'currentColor' : 'none'} />
           {like.count > 0 && <span>{like.count}</span>}
-        </button>
+        </button>}
       </div>
       {badges.length > 0 && (
         <div className="ss-badges">
           {badges.map((b) => <span key={b.key} className={`ss-badge tone-${b.tone}`}>{b.text}</span>)}
         </div>
       )}
-      <h3 className="ss-title"><Link to={to}>{name}</Link></h3>
+      <h3 className="ss-title">{kind === 'street' ? name : <Link to={to}>{name}</Link>}</h3>
+      {kind === 'street' ? (
+        <>
+          {piece.location ? <p className="ss-sub">{piece.location}</p> : null}
+          {piece.mapUrl ? (
+            <a href={piece.mapUrl} target="_blank" rel="noopener noreferrer" className="ss-add ss-view mp-ico"><MapPin size={15} /> View on map</a>
+          ) : null}
+        </>
+      ) : (
+      <>
       <p className="ss-sub">{packBadge(piece)}{piece.location ? ` · ${piece.location}` : ''}</p>
       {buyable ? (
         <>
@@ -68,6 +81,8 @@ function PosterShopCard({ piece, kind, basePath, fallbackName }) {
         </>
       ) : (
         <Link to={to} className="ss-add ss-view mp-ico">View details</Link>
+      )}
+      </>
       )}
     </article>
   );
@@ -132,7 +147,7 @@ export default function MagicArt({ embedded = false }) {
       <section className="ss-section" style={{ marginTop: 56 }} aria-labelledby="street-art-heading">
         <h2 id="street-art-heading" className="section-heading" style={{ marginTop: 0 }}>Street Art</h2>
         <p className="section-subheading">
-          Wall art that comes alive the same way. Scan it with Magic Camera and the video plays on the artwork.
+          Wall art that comes alive the same way. Find it on the map, scan it with Magic Camera and the video plays on the artwork.
         </p>
         {streetPieces === null ? (
           <p className="subtitle">Loading…</p>

@@ -55,6 +55,9 @@ const magicBusinessCardSchema = new mongoose.Schema(
     imageWidth: Number,
     imageHeight: Number,
     videoUrl: { type: String, trim: true },
+    // Advertisement video: slides out to the right of the card when it is scanned (width grows left to right). Plays only while adEnabled.
+    adVideoUrl: { type: String, trim: true, default: null },
+    adEnabled: { type: Boolean, default: false },
     // Optional 3D model shown ANCHORED to the tracked card in Magic
     // Camera, in addition to (not instead of) the flat video above --
     // additive so it doesn't touch the existing video-required activation

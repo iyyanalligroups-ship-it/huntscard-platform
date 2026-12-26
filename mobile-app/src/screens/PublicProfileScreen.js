@@ -11,7 +11,7 @@ import { initialsOf, onlyDigits, splitName } from '../lib/format.js';
 import { colors } from '../theme/colors.js';
 
 const ACCENTS = [{ id: 'teal', label: 'HuntsTAG Teal', color: '#0d9394' }, { id: 'violet', label: 'Royal Violet', color: '#7367f0' }, { id: 'amber', label: 'Warm Amber', color: '#e58a16' }];
-const BUILTIN = new Set(['contact', 'portfolio', 'social', 'huntsworld']);
+const BUILTIN = new Set(['contact', 'portfolio', 'social', 'huntsworld', 'game', 'address']);
 
 function RaiseTicketForm({ clientId, cardNumber }) {
   const [form, setForm] = useState({ name: '', contactNumber: '', issue: '', email: '' });
@@ -153,7 +153,15 @@ export default function PublicProfileScreen({ navigation, route }) {
   if (error || !profile) return <View style={styles.state}><Text style={styles.stateText}>Card not found. Check the link and try again.</Text><Button kind="secondary" title="Go back" onPress={() => navigation.goBack()} /></View>;
 
   const currentKey = tabs.find((t) => t.key === tab)?.key || 'bio';
-  const locationAttr = profile.customAttributes?.address || profile.customAttributes?.map || null;
+  // Manual address and a saved Google Maps link are shown separately, like the website.
+  const legacyLocation = profile.customAttributes?.address || profile.customAttributes?.map || '';
+  const legacyIsUrl = /^https?:\/\//i.test(legacyLocation);
+  const addrParts = [profile.addressLine1, profile.addressLine2, profile.addressCity, profile.addressState].map((p) => p?.trim()).filter(Boolean);
+  const manualAddress = addrParts.length ? [...addrParts, profile.addressCountry?.trim(), profile.addressPincode?.trim()].filter(Boolean).join(', ') : '';
+  const locationText = manualAddress || (!legacyIsUrl ? legacyLocation : '');
+  const locationHref = locationText ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(locationText)}` : '';
+  const googleHref = profile.googleMapsUrl || (legacyIsUrl ? legacyLocation : '');
+  const gameLinks = customRowsFor('game').filter((row) => row.href);
   // Only the tags the owner typed in Profile Settings; none typed means the section is hidden.
   const tags = Array.isArray(profile.highlights) ? profile.highlights.map((t) => String(t || '').trim()).filter(Boolean) : [];
   const wa = profile.whatsapp ? profile.whatsapp.replace(/\D/g, '') : '';
@@ -164,6 +172,7 @@ export default function PublicProfileScreen({ navigation, route }) {
     profile.twitterUrl && { icon: 'send', href: profile.twitterUrl, color: '#e5e7eb' },
     profile.publicEmail && { icon: 'mail', href: `mailto:${profile.publicEmail}`, color: '#f5a524' },
     profile.phone && { icon: 'phone', href: `tel:${profile.phone}`, color: '#22c58b' },
+    ...gameLinks.map((row) => ({ icon: 'gamepad', key: row.key, href: row.href, color: '#a78bfa' })),
   ].filter(Boolean);
 
   return <View style={{ flex: 1, backgroundColor: '#070a12' }}>
@@ -190,13 +199,13 @@ export default function PublicProfileScreen({ navigation, route }) {
           </View>
           <Text style={styles.fullName}>{profile.fullName}</Text>
           <View style={styles.badges}>
-            {profile.jobTitle ? <View style={styles.roleBadge}><Glyph name="user" size={12} color={accentColor} /><Text style={[styles.badgeText, { color: accentColor }]}>{profile.jobTitle}</Text></View> : null}
-            <View style={styles.roleBadge}><Glyph name="building" size={12} color="#cbd5e1" /><Text style={styles.badgeText}>HuntsTAG</Text></View>
+            {profile.designation ? <View style={styles.roleBadge}><Text style={[styles.badgeText, { color: accentColor }]}>{profile.designation}</Text></View> : null}
+            {profile.jobTitle ? <View style={styles.roleBadge}><Glyph name="building" size={12} color="#cbd5e1" /><Text style={styles.badgeText}>{profile.jobTitle}</Text></View> : null}
           </View>
-          {profile.bio ? <Text style={styles.snippet} numberOfLines={3}>{profile.bio}</Text> : null}
+          {profile.headline ? <Text style={styles.snippet}>{profile.headline}</Text> : null}
         </View>
 
-        {socials.length ? <View style={styles.strip}>{socials.map((s) => <Pressable key={s.icon} style={[styles.circle, { borderColor: `${s.color}66` }]} onPress={() => Linking.openURL(s.href)}><Glyph name={s.icon} size={18} color={s.color} /></Pressable>)}</View> : null}
+        {socials.length ? <View style={styles.strip}>{socials.map((s) => <Pressable key={s.key || s.icon} style={[styles.circle, { borderColor: `${s.color}66` }]} onPress={() => Linking.openURL(s.href)}><Glyph name={s.icon} size={18} color={s.color} /></Pressable>)}</View> : null}
 
         <View style={styles.primary}>
           <Pressable style={[styles.exchange, { backgroundColor: accentColor }]} onPress={openExchange}><Glyph name="exchange" size={18} color="#fff" /><Text style={styles.exchangeText}>Exchange Contact</Text></Pressable>
@@ -217,7 +226,6 @@ export default function PublicProfileScreen({ navigation, route }) {
               </> : null}
             </View>
             <View style={styles.specs}>
-              <View style={styles.spec}><Text style={styles.specLabel}>Business</Text><Text style={[styles.specVal, { color: accentColor }]}>HuntsTAG</Text></View>
               <View style={styles.spec}><Text style={styles.specLabel}>Card ID</Text><Text style={styles.specVal}>{profile.clientId}</Text></View>
               <View style={styles.spec}><Text style={styles.specLabel}>AR Hologram</Text><Text style={[styles.specVal, { color: profile.arEnabled ? accentColor : '#94a3b8' }]}>{profile.arEnabled ? 'Active' : 'Standard'}</Text></View>
             </View>
@@ -227,7 +235,8 @@ export default function PublicProfileScreen({ navigation, route }) {
             {profile.phone ? <Tile icon="phone" tint="#22c58b" type="Mobile Phone" value={profile.phone} copyLabel="Phone number" href={`tel:${profile.phone}`} onCopy={copy} copied={copiedKey === 'Phone number'} /> : null}
             {profile.publicEmail ? <Tile icon="mail" tint="#f5a524" type="Email Address" value={profile.publicEmail} copyLabel="Email" href={`mailto:${profile.publicEmail}`} onCopy={copy} copied={copiedKey === 'Email'} /> : null}
             {wa ? <Tile icon="chat" tint="#25D366" type="WhatsApp" value={`+${wa}`} href={`https://wa.me/${wa}`} /> : null}
-            {locationAttr ? <Tile icon="pin" tint="#ef4444" type="Location & Map" value="Google Maps Location" href={locationAttr} /> : null}
+            {locationText ? <Tile icon="pin" tint="#ef4444" type="Address" value={locationText} href={locationHref} /> : null}
+            {googleHref ? <Tile icon="pin" tint="#ef4444" type="Google Maps" value="Open saved location" href={googleHref} /> : null}
             {customRowsFor('contact').map((row) => <Tile key={row.key} icon="globe" tint={accentColor} type={row.label} value={row.value} href={row.href} />)}
           </View> : null}
 

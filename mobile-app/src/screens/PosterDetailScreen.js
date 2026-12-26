@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import { api } from '../api/client.js';
 import { useCart } from '../cart/CartContext.js';
 import { TapToPlayMedia } from '../components/Media.js';
@@ -88,7 +88,8 @@ export default function PosterDetailScreen({ route, navigation }) {
         <LikeButton piece={piece} navigation={navigation} />
       </View>
       {piece.location ? <Text style={styles.hi}>{piece.location}</Text> : null}
-      {buyable ? <>
+      {kind === 'street' && piece.mapUrl ? <Button icon="pin" title="View on map" onPress={() => Linking.openURL(piece.mapUrl)} /> : null}
+      {kind !== 'street' && buyable ? <>
         <Text style={styles.price}>
           ₹{piece.chargeAmount}{onSale(piece) ? <Text style={styles.strike}>  ₹{piece.priceAmount}</Text> : null}
         </Text>
@@ -102,10 +103,10 @@ export default function PosterDetailScreen({ route, navigation }) {
       </> : null}
     </View>
 
-    <Card style={{ gap: 6 }}>
+    {kind !== 'street' ? <Card style={{ gap: 6 }}>
       <Text style={styles.stripTitle}>Order placed  →  At your door</Text>
       <Bi t={DELIVERY_NOTE_STRIP} />
-    </Card>
+    </Card> : null}
 
     <Card style={{ gap: 4 }}>
       <Accordion title="Product description" defaultOpen>
@@ -115,8 +116,8 @@ export default function PosterDetailScreen({ route, navigation }) {
           <Bi t={text.colourNote} style={{ fontSize: 12.5 }} />
         </View>
       </Accordion>
-      <Accordion title="Packaging"><Bi t={text.packaging} /></Accordion>
-      <Accordion title="Shipping & delivery"><Bi t={text.shipping} /></Accordion>
+      {kind !== 'street' ? <Accordion title="Packaging"><Bi t={text.packaging} /></Accordion> : null}
+      {kind !== 'street' ? <Accordion title="Shipping & delivery"><Bi t={text.shipping} /></Accordion> : null}
     </Card>
 
     <Card style={{ gap: 10 }}>
@@ -126,7 +127,7 @@ export default function PosterDetailScreen({ route, navigation }) {
       <Button icon="magic" title="Open Magic Camera" onPress={() => navigation.navigate('Magic Camera')} />
     </Card>
 
-    <View style={{ gap: 10 }}>
+    {kind !== 'street' ? <View style={{ gap: 10 }}>
       <Text style={styles.h2}>What is in the pack</Text>
       <View style={styles.pack}>
         {rows.map((row, i) => (
@@ -146,16 +147,16 @@ export default function PosterDetailScreen({ route, navigation }) {
           <Text style={styles.packQty}>{totalPieces(piece)}</Text>
         </View>
       </View>
-    </View>
+    </View> : null}
 
-    <View style={{ gap: 10 }}>
+    {kind !== 'street' ? <View style={{ gap: 10 }}>
       <Text style={styles.h2}>Putting it up</Text>
       <Steps steps={set ? SET_STEPS : SINGLE_STEPS} />
       <View style={styles.note}>
         <Text style={styles.noteTitle}>Not self-adhesive.</Text>
         <Bi t={STICK_NOTE} />
       </View>
-    </View>
+    </View> : null}
 
     {text.faqs.length ? <View style={{ gap: 6 }}>
       <Text style={styles.h2}>Common questions</Text>

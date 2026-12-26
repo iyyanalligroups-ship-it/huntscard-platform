@@ -3,9 +3,9 @@ import { Box, Film, Minus, Plus, RotateCcw, Save } from 'lucide-react';
 import { api, API_URL } from '../api.js';
 import ArScanPreview from '../components/ArScanPreview.jsx';
 import StepValueInput from '../components/StepValueInput.jsx';
-import MagicThemePicker from '../components/MagicThemePicker.jsx';
 import ArModelPreview from '../components/ArModelPreview.jsx';
 import { clampHeight } from '../lib/arProjection.js';
+import { arLinkValue } from '../lib/arLink.js';
 
 /**
  * Lets a client visually position where each element appears in their
@@ -67,8 +67,7 @@ export default function ArLayout() {
   const [cards, setCards] = useState(null);
   const [selectedCardNumber, setSelectedCardNumber] = useState(null);
   const [layout, setLayout] = useState(null);
-  const [themeSaving, setThemeSaving] = useState(false);
-  const [themeError, setThemeError] = useState('');
+  const [selectedControls, setSelectedControls] = useState(null); // 'model' | 'video' -- the controls last jumped to
   const [arComponents, setArComponents] = useState([]); // AR-flagged attributes (AttributeDefinition.arComponent) -- extra AR Layout panel elements
   const [error, setError] = useState('');
   const [saveStatus, setSaveStatus] = useState('');
@@ -119,6 +118,21 @@ export default function ArLayout() {
   // dragging or eyeballing, and the only way to set Z (roll) at all.
   const ROTATE_STEP = 5;
   const ROTATION_KEYS = { x: 'modelRotationX', y: 'modelRotationY', z: 'modelRotationZ' };
+  // A plain click on the 3D model or video handle in either preview: bring its controls below into view and focus the first box.
+  function focusControls(key) {
+    setSelectedControls(key);
+    const section = document.getElementById('ar-ctrl-' + key);
+    if (!section) return;
+    section.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => section.querySelector('input')?.focus({ preventScroll: true }), 350);
+  }
+  // Round icons (Call, Social, Portfolio, ...): height off the card and size.
+  function adjustIconHeight(key, delta) {
+    setLayout((prev) => ({ ...prev, [key]: { ...(prev[key] || { x: 50, y: 50 }), z: clampHeight((prev[key]?.z ?? 0) + delta) } }));
+  }
+  function adjustIconScale(key, delta) {
+    setLayout((prev) => ({ ...prev, [key]: { ...(prev[key] || { x: 50, y: 50 }), scale: Math.min(3, Math.max(0.5, Math.round(((prev[key]?.scale ?? 1) + delta) * 10) / 10)) } }));
+  }
   function adjustModelRotation(axis, delta) {
     const key = ROTATION_KEYS[axis];
     setLayout((prev) => {
@@ -278,23 +292,6 @@ export default function ArLayout() {
     );
   }
 
-  // The button style saves the moment it is tapped (separately from the Save button, which stores positions).
-  async function chooseButtonTheme(theme) {
-    if (theme === (layout?.buttonTheme || 'classic')) return;
-    const before = layout?.buttonTheme || 'classic';
-    setThemeError('');
-    setThemeSaving(true);
-    setLayout((prev) => ({ ...prev, buttonTheme: theme }));
-    try {
-      await api.saveMyArLayout({ buttonTheme: theme }, selectedCardNumber);
-    } catch (err) {
-      setLayout((prev) => ({ ...prev, buttonTheme: before }));
-      setThemeError(err.message || 'Could not save the button style.');
-    } finally {
-      setThemeSaving(false);
-    }
-  }
-
   if (error && !profile) {
     return <div className="error-banner">{error}</div>;
   }
@@ -394,6 +391,15 @@ export default function ArLayout() {
     cardNumber: selectedCardNumber,
   };
 
+  // Icons that actually exist for this client (same "no value, no icon" rule as the scan).
+  const iconList = [
+    (profile?.phone || profile?.publicEmail) && { key: 'contact', label: 'Call' },
+    profile?.portfolioUrl && { key: 'portfolio', label: 'Portfolio' },
+    (profile?.instagramUrl || profile?.twitterUrl || profile?.whatsapp || profile?.phone) && { key: 'social', label: 'Social' },
+    profile?.huntsworldUrl && { key: 'huntsworld', label: 'Huntsworld' },
+    ...arComponents.filter((c) => arLinkValue(profile, c.key)).map((c) => ({ key: c.key, label: c.label || c.key })),
+  ].filter(Boolean);
+
   const panelBtnStyle = {
     width: 26,
     height: 26,
@@ -421,15 +427,6 @@ export default function ArLayout() {
         to that QR; orbit either preview (drag empty space) to check the arrangement from any angle.
       </p>
 
-      <div className="card" style={{ marginTop: 16 }}>
-        <p style={{ margin: '0 0 8px', fontWeight: 700 }}>Button style</p>
-        <p className="hint" style={{ margin: '0 0 12px' }}>
-          Pick the look of the buttons that float with your card in the AR scan. It is saved the moment you tap one. Every style except Classic shows just the logo, and Social becomes one button per platform.
-        </p>
-        <MagicThemePicker value={layout?.buttonTheme} onChoose={chooseButtonTheme} disabled={themeSaving} />
-        {themeError ? <p className="error" style={{ marginTop: 8 }}>{themeError}</p> : null}
-      </div>
-
       <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start', marginTop: 20 }}>
         <div style={{ flex: '1 1 320px', minWidth: 260, maxWidth: 420 }}>
           <h3 style={{ fontSize: 14, margin: '0 0 6px' }}>Layout</h3>
@@ -441,7 +438,8 @@ export default function ArLayout() {
             layout={layout}
             arComponents={arComponents}
             editable
-            onDragPosition={(key, pos) => setLayout((prev) => ({ ...prev, [key]: pos }))}
+            onDragPosition={(key, pos) => setLayout((prev) => ({ ...prev, [key]: { ...prev[key], ...pos } }))}
+            onSelect={focusControls}
           />
         </div>
 
@@ -460,7 +458,8 @@ export default function ArLayout() {
             layout={layout}
             arComponents={arComponents}
             editable
-            onDragPosition={(key, pos) => setLayout((prev) => ({ ...prev, [key]: pos }))}
+            onDragPosition={(key, pos) => setLayout((prev) => ({ ...prev, [key]: { ...prev[key], ...pos } }))}
+            onSelect={focusControls}
           />
         </div>
       </div>
@@ -476,10 +475,41 @@ export default function ArLayout() {
         <li>Drag -- still rotates, unchanged.</li>
       </ul>
 
+      {iconList.length > 0 && (
+        <div className="card mbc-ctrl-panel" style={{ marginTop: 20 }}>
+          <div className="mbc-ctrl-section">
+            <h4 className="mbc-ctrl-title">Icon controls <small style={{ fontWeight: 400, color: 'var(--text-dim)' }}>click an icon in a preview to jump here</small></h4>
+            {iconList.map(({ key, label }) => (
+              <div key={key} id={'ar-ctrl-' + key} className={`mbc-ctrl-icon-row${selectedControls === key ? ' mbc-ctrl-section-selected' : ''}`}>
+                <ControlRow
+                  label={`${label} -- height off card`}
+                  current={layout[key]?.z ?? 0}
+                  suffix="%"
+                  step={HEIGHT_STEP}
+                  onAdjust={(d) => adjustIconHeight(key, d)}
+                  decrementDisabled={(layout[key]?.z ?? 0) <= 0}
+                  incrementDisabled={(layout[key]?.z ?? 0) >= 100}
+                />
+                <ControlRow
+                  label={`${label} -- size`}
+                  current={layout[key]?.scale ?? 1}
+                  decimals={1}
+                  step={SCALE_STEP}
+                  resetTo={1}
+                  onAdjust={(d) => adjustIconScale(key, d)}
+                  decrementDisabled={(layout[key]?.scale ?? 1) <= 0.5}
+                  incrementDisabled={(layout[key]?.scale ?? 1) >= 3}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {(hasModel || hasVideoContent) && (
         <div className="card mbc-ctrl-panel" style={{ marginTop: 20 }}>
           {hasModel && (
-            <div className="mbc-ctrl-section">
+            <div id="ar-ctrl-model" className={`mbc-ctrl-section${selectedControls === 'model' ? ' mbc-ctrl-section-selected' : ''}`}>
               <h4 className="mbc-ctrl-title"><Box size={16} /> 3D Model controls</h4>
               <ControlRow
                 label="Rotate left/right"
@@ -527,7 +557,7 @@ export default function ArLayout() {
           )}
 
           {hasVideoContent && (
-            <div className="mbc-ctrl-section">
+            <div id="ar-ctrl-video" className={`mbc-ctrl-section${selectedControls === 'video' ? ' mbc-ctrl-section-selected' : ''}`}>
               <h4 className="mbc-ctrl-title"><Film size={16} /> AR Video / Photo controls</h4>
               <ControlRow
                 label="Rotate left/right"

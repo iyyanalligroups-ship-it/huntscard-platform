@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TapToPlayMedia } from './Media.js';
 import { Badges, LikeButton } from './PosterBits.js';
@@ -20,15 +20,20 @@ export default function PosterTile({ piece, name, navigation, onAdd, added }) {
   return <View style={styles.tile}>
     <View>
       <TapToPlayMedia imageUrl={piece.imageUrl} videoUrl={piece.overlays?.[0]?.videoUrl} style={{ aspectRatio: 4 / 5 }} />
-      <LikeButton piece={piece} navigation={navigation} floating />
+      {piece.kind !== 'street' ? <LikeButton piece={piece} navigation={navigation} floating /> : null}
     </View>
     <Badges piece={piece} style={styles.badges} />
-    <Pressable onPress={openDetail}><Text style={styles.name}>{name}</Text></Pressable>
+    {piece.kind === 'street' ? <Text style={styles.name}>{name}</Text> : <Pressable onPress={openDetail}><Text style={styles.name}>{name}</Text></Pressable>}
+    {piece.kind === 'street' ? <>
+      {piece.location ? <Text style={styles.subLine}>{piece.location}</Text> : null}
+      <View style={{ marginTop: 10 }}>{piece.mapUrl ? button('View on map', () => Linking.openURL(piece.mapUrl)) : null}</View>
+    </> : <>
     <Text style={styles.subLine}>{isSet(piece) ? `Set of ${totalPieces(piece)} pieces` : 'Single poster'}{piece.location ? ` · ${piece.location}` : ''}</Text>
     {piece.chargeAmount ? <>
       <Text style={styles.price}>{sale ? <Text style={styles.strike}>₹{piece.priceAmount}  </Text> : null}<Text style={styles.priceNow}>₹{piece.chargeAmount}</Text></Text>
       {button(added ? 'Added ✓' : `Add to cart · ₹${piece.chargeAmount}`, onAdd)}
     </> : <View style={{ marginTop: 10 }}>{button('View details', openDetail)}</View>}
+    </>}
   </View>;
 }
 

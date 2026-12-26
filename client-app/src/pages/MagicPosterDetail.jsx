@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Camera, Check, ChevronDown, Heart, House, Maximize2, Minus, Package, Plane, Plus, ShoppingCart, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Camera, Check, ChevronDown, Heart, House, MapPin, Maximize2, Minus, Package, Plane, Plus, ShoppingCart, Sparkles, X } from 'lucide-react';
 import { api, API_URL } from '../api.js';
 import { useCart } from '../cart.jsx';
 import MagicHoverPreview from '../components/MagicHoverPreview.jsx';
@@ -155,7 +155,7 @@ export default function MagicPosterDetail({ kind = 'magic' }) {
         <div className="md-buy">
           <div className="md-pills">
             {cardBadges(piece).map((b) => <span key={b.key} className={`ss-badge tone-${b.tone}`}>{b.text}</span>)}
-            <span className="md-pill is-strong">{packBadge(piece)}</span>
+            {!isStreet && <span className="md-pill is-strong">{packBadge(piece)}</span>}
             {set && pieces > 0 && <span className="md-pill">{pieces} pieces</span>}
             {set && piece.coverage && <span className="md-pill">Covers {piece.coverage}</span>}
             {!set && isA4Shape(piece) && <span className="md-pill">A4 · {A4[orientation]}</span>}
@@ -168,7 +168,13 @@ export default function MagicPosterDetail({ kind = 'magic' }) {
           </div>
           {isStreet && piece.location && <p className="md-location">{piece.location}</p>}
 
-          {buyable ? (
+          {isStreet ? (
+            piece.mapUrl ? (
+              <div className="md-actions">
+                <a href={piece.mapUrl} target="_blank" rel="noopener noreferrer" className="md-add mp-ico"><MapPin size={16} /> View on map</a>
+              </div>
+            ) : null
+          ) : buyable ? (
             <>
               <p className="md-price">
                 <b>₹{piece.chargeAmount}</b>
@@ -198,6 +204,7 @@ export default function MagicPosterDetail({ kind = 'magic' }) {
             <p className="md-price-note">This poster is not available to buy right now.</p>
           )}
 
+          {!isStreet && (
           <div className="md-delivery" aria-label="Delivery">
             <div className="md-delivery-track">
               <div className="md-delivery-node"><Package size={30} strokeWidth={1.6} /><b>{DELIVERY_STRIP.from.en}</b><small className="md-hi" lang="hi">{DELIVERY_STRIP.from.hi}</small></div>
@@ -207,12 +214,13 @@ export default function MagicPosterDetail({ kind = 'magic' }) {
             <p>{DELIVERY_STRIP.note.en}</p>
             <p className="md-hi" lang="hi">{DELIVERY_STRIP.note.hi}</p>
           </div>
+          )}
 
           <div className="md-details">
             <Accordion title="Product description" defaultOpen>
               {piece.description ? <p>{piece.description}</p> : <Bilingual text={set ? pageText.descriptionSet : pageText.descriptionSingle} />}
               <ul className="md-list">
-                <li>Type: {set ? `Set of ${pieces} pieces` : 'Single poster'}</li>
+                {!isStreet && <li>Type: {set ? `Set of ${pieces} pieces` : 'Single poster'}</li>}
                 {set && piece.coverage && <li>Covers about {piece.coverage} when hung</li>}
                 {pageText.bullets.map((b) => (
                   <li key={b.en || b.hi}>{b.en}{b.hi && <small className="md-hi" lang="hi" style={{ display: 'block' }}>{b.hi}</small>}</li>
@@ -220,8 +228,8 @@ export default function MagicPosterDetail({ kind = 'magic' }) {
               </ul>
               <div className="md-fine"><Bilingual text={pageText.colourNote} /></div>
             </Accordion>
-            <Accordion title="Packaging"><Bilingual text={pageText.packaging} /></Accordion>
-            <Accordion title="Shipping & delivery"><Bilingual text={pageText.shipping} /></Accordion>
+            {!isStreet && <Accordion title="Packaging"><Bilingual text={pageText.packaging} /></Accordion>}
+            {!isStreet && <Accordion title="Shipping & delivery"><Bilingual text={pageText.shipping} /></Accordion>}
           </div>
         </div>
       </section>

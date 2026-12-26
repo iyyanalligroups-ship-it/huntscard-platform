@@ -36,13 +36,16 @@ const CARD_PREVIEW_LONG_SIDE = 280;
 // extra vertical room past the card image itself to drag into -- 180
 // means "0-100 is on the card, 100-180 is the floating space below it".
 const COMPONENT_Y_MAX = 180;
+// Room ABOVE the card too (buttons and the advertisement video can sit up there): -60..180, 0-100 still being the card itself.
+const COMPONENT_Y_MIN = -60;
+const COMPONENT_Y_RANGE = COMPONENT_Y_MAX - COMPONENT_Y_MIN;
 // Same idea horizontally -- buttons can float beside the card too, not
 // just on top of it or below it. 0-100 is still "across the card" (same
 // convention MagicCamera.jsx's toLocal expects, and what's already saved
 // for existing positions); this just widens the DRAG AREA so -50..150 is
 // reachable, giving 50 percentage-points of float space on each side.
 const COMPONENT_X_MIN = -50;
-const COMPONENT_X_MAX = 150;
+const COMPONENT_X_MAX = 200; // wide enough for the advertisement video, which opens beside the card (about 0.9 card widths)
 const COMPONENT_X_RANGE = COMPONENT_X_MAX - COMPONENT_X_MIN;
 // MagicCamera.jsx's live AR video plane is drawn slightly BIGGER than the
 // card itself (OVERSCAN = 1.06 there, to hide a sliver of real card
@@ -226,6 +229,8 @@ export default function MagicBusinessCard() {
   // handleSaveComponentPositions).
   const componentsBoxRef = useRef(null);
   const [draggingComponentKey, setDraggingComponentKey] = useState(null);
+  const [selectedComponentKey, setSelectedComponentKey] = useState(null); // the icon last clicked -- its controls below are highlighted
+  const dragStartPoint = useRef(null);
   const [componentSaveStatus, setComponentSaveStatus] = useState('');
 
   useEffect(() => {
@@ -318,12 +323,14 @@ export default function MagicBusinessCard() {
     const yFrac = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
     return {
       x: Math.round(snapPastCardEdge(COMPONENT_X_MIN + xFrac * COMPONENT_X_RANGE)),
-      y: Math.round(snapPastCardEdge(yFrac * COMPONENT_Y_MAX)),
+      y: Math.round(snapPastCardEdge(COMPONENT_Y_MIN + yFrac * COMPONENT_Y_RANGE)),
     };
   }
   function handleComponentDragStart(key, e) {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
+    dragStartPoint.current = { x: e.clientX, y: e.clientY };
+    setSelectedComponentKey(key);
     setDraggingComponentKey(key);
   }
   function handleComponentDragMove(e) {
@@ -331,8 +338,19 @@ export default function MagicBusinessCard() {
     const pos = componentPercentFromEvent(e);
     setComponentPosition(draggingComponentKey, { x: pos.x, y: pos.y });
   }
-  function handleComponentDragEnd() {
+  function handleComponentDragEnd(e) {
+    const start = dragStartPoint.current;
+    const key = draggingComponentKey;
+    dragStartPoint.current = null;
     setDraggingComponentKey(null);
+    // A plain click (not a drag): bring this icon's controls below into view and focus the first value box.
+    if (key && start && e && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 5) {
+      const card = document.getElementById(`mbc-ctrl-h-${key}`);
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setTimeout(() => card.querySelector('input')?.focus({ preventScroll: true }), 350);
+      }
+    }
   }
   // Height (Z) -- how far the button floats off the card's own surface,
   // toward the viewer, same "-value+" button pattern the main AR Layout
@@ -538,6 +556,23 @@ export default function MagicBusinessCard() {
     }
   }
 
+  const adInputRef = useRef(null);
+  async function adAction(fn) {
+    setBusy(true);
+    setError('');
+    try {
+      const updated = await fn();
+      setCard((prev) => ({ ...prev, ...updated }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const handlePickAdVideo = (file) => { if (file) adAction(() => api.uploadMyMagicCardAdVideo(file, selectedCardNumber)); };
+  const handleRemoveAdVideo = () => adAction(() => api.removeMyMagicCardAdVideo(selectedCardNumber));
+  const handleToggleAd = () => adAction(() => api.setMyMagicCardAdEnabled(!card?.adEnabled, selectedCardNumber));
+
   async function handleRemoveVideo() {
     setBusy(true);
     setError('');
@@ -698,7 +733,14 @@ export default function MagicBusinessCard() {
   const canActivate = Boolean(card?.available && card?.videoUrl);
   // Built-in (Call/Portfolio/Social) + admin-defined custom Magic
   // components, merged into one list for the editor below.
-  const allComponentDefs = [...COMPONENT_DEFS, ...magicComponents.filter((c) => arLinkValue(ownProfile, c.key)).map((c) => ({ key: c.key, label: c.label }))];
+  // Same rule as the live scan (MagicCamera.jsx): a button only exists when THIS client has a value for it.
+  const hasValueFor = {
+    contact: Boolean(ownProfile?.phone || ownProfile?.publicEmail),
+    portfolio: Boolean(ownProfile?.portfolioUrl),
+    social: Boolean(ownProfile?.instagramUrl || ownProfile?.twitterUrl || ownProfile?.whatsapp),
+    huntsworld: Boolean(ownProfile?.huntsworldUrl),
+  };
+  const allComponentDefs = [...COMPONENT_DEFS.filter((d) => hasValueFor[d.key]), ...magicComponents.filter((c) => arLinkValue(ownProfile, c.key)).map((c) => ({ key: c.key, label: c.label }))];
   // Same clientId AR QR as the AR Layout page -- one QR now, not a
   // separate one per effect (see PublicProfile.jsx's "choose AR or
   // Magic" screen). fg/bg/transparent are the color pickers below --
@@ -899,7 +941,16 @@ export default function MagicBusinessCard() {
           {/* Separate, additive box right next to the normal video preview
               above -- doesn't touch/replace it, only shown when this card
               actually has a 3D model set. */}
-          {card?.modelUrl && (
+          {card?.modelUrl && !card?.modelInherited && (
+            <div className="card" style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+              <div style={{ flex: 1, minWidth: 220 }}>
+                <p style={{ margin: 0, fontWeight: 700 }}>3D model <small style={{ fontWeight: 400, color: 'var(--text-dim)' }}>no longer used</small></p>
+                <p className="hint" style={{ margin: '2px 0 0' }}>3D models can't be added to a Magic Business Card any more. This card still has an older one saved -- delete it.</p>
+              </div>
+              <button type="button" className="secondary" disabled={busy} style={{ width: 'auto' }} onClick={handleRemoveModel}>Delete 3D model</button>
+            </div>
+          )}
+          {false && card?.modelUrl && (
             <div style={{ width: box.width }}>
               <p className="hint" style={{ margin: '0 0 8px' }}>3D model preview -- drag to rotate</p>
               <ArModelPreview modelUrl={card.modelUrl} modelType={card.modelType} width={box.width} height={box.height} />
@@ -966,14 +1017,14 @@ export default function MagicBusinessCard() {
             style={{
               position: 'relative',
               width: Math.round(box.width * (COMPONENT_X_RANGE / 100)),
-              height: Math.round(box.height * (COMPONENT_Y_MAX / 100)),
+              height: Math.round(box.height * (COMPONENT_Y_RANGE / 100)),
               margin: '0 auto',
             }}
           >
             <div
               style={{
                 position: 'absolute',
-                top: 0,
+                top: Math.round(box.height * (-COMPONENT_Y_MIN / 100)),
                 left: Math.round(box.width * (-COMPONENT_X_MIN / 100)),
                 width: box.width,
                 height: box.height,
@@ -983,6 +1034,25 @@ export default function MagicBusinessCard() {
             >
               <img src={card.imageUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
             </div>
+            {card?.adVideoUrl ? (
+              // Live preview of the advertisement video as it appears in the scan: just right of the card, top edges level,
+              // its width growing from the card's edge outwards (looping). Not draggable -- it only shows where it will be.
+              <div
+                className="mbc-ad-preview"
+                style={{
+                  position: 'absolute',
+                  left: Math.round(box.width * ((-COMPONENT_X_MIN + 100 + 2) / 100)),
+                  top: Math.round(box.height * (-COMPONENT_Y_MIN / 100)),
+                  width: Math.round(box.width * 0.9),
+                  opacity: card.adEnabled ? 1 : 0.35,
+                  pointerEvents: 'none',
+                  zIndex: 1,
+                }}
+              >
+                <video src={card.adVideoUrl} crossOrigin="anonymous" muted loop autoPlay playsInline style={{ width: '100%', display: 'block', borderRadius: 6, background: '#000' }} />
+                {!card.adEnabled ? <span style={{ position: 'absolute', left: 6, top: 6, fontSize: 11, color: '#fff', background: 'rgba(0,0,0,0.6)', borderRadius: 4, padding: '2px 6px' }}>Off</span> : null}
+              </div>
+            ) : null}
             {/* Guide only, matches MagicCamera.jsx's real video-plane
                 overscan (see COMPONENT_OVERSCAN_PCT above) -- not itself
                 draggable or saved. */}
@@ -990,9 +1060,9 @@ export default function MagicBusinessCard() {
               style={{
                 position: 'absolute',
                 left: `${((-COMPONENT_OVERSCAN_PCT - COMPONENT_X_MIN) / COMPONENT_X_RANGE) * 100}%`,
-                top: `${(-COMPONENT_OVERSCAN_PCT / COMPONENT_Y_MAX) * 100}%`,
+                top: `${((-COMPONENT_OVERSCAN_PCT - COMPONENT_Y_MIN) / COMPONENT_Y_RANGE) * 100}%`,
                 width: `${((100 + 2 * COMPONENT_OVERSCAN_PCT) / COMPONENT_X_RANGE) * 100}%`,
-                height: `${((100 + 2 * COMPONENT_OVERSCAN_PCT) / COMPONENT_Y_MAX) * 100}%`,
+                height: `${((100 + 2 * COMPONENT_OVERSCAN_PCT) / COMPONENT_Y_RANGE) * 100}%`,
                 border: '1px dashed rgba(255,255,255,0.5)',
                 borderRadius: box.borderRadius,
                 pointerEvents: 'none',
@@ -1027,9 +1097,10 @@ export default function MagicBusinessCard() {
                   style={{
                     position: 'absolute',
                     left: `${((pos.x - COMPONENT_X_MIN) / COMPONENT_X_RANGE) * 100}%`,
-                    top: `${(pos.y / COMPONENT_Y_MAX) * 100}%`,
+                    top: `${((pos.y - COMPONENT_Y_MIN) / COMPONENT_Y_RANGE) * 100}%`,
                     transform: `translate(-50%, -50%) scale(${scale})`,
                     zIndex: draggingComponentKey === key ? 5 : Math.round(z),
+                    filter: selectedComponentKey === key ? 'drop-shadow(0 0 0 #14b8a6) drop-shadow(0 0 6px #14b8a6)' : undefined,
                     cursor: draggingComponentKey === key ? 'grabbing' : 'grab',
                     touchAction: 'none',
                     userSelect: 'none',
@@ -1073,7 +1144,7 @@ export default function MagicBusinessCard() {
                 {allComponentDefs.map(({ key, label }) => {
                   const z = getComponentPosition(key)?.z ?? 0;
                   return (
-                    <div key={key} className="mbc-ctrl-card">
+                    <div key={key} id={`mbc-ctrl-h-${key}`} className={`mbc-ctrl-card${selectedComponentKey === key ? ' mbc-ctrl-selected' : ''}`}>
                       <span className="mbc-ctrl-label" title={label}>{label}</span>
                       <div className="mbc-stepper">
                         <button
@@ -1111,7 +1182,7 @@ export default function MagicBusinessCard() {
                 {allComponentDefs.map(({ key, label }) => {
                   const rotation = getComponentPosition(key)?.rotation ?? 0;
                   return (
-                    <div key={key} className="mbc-ctrl-card">
+                    <div key={key} id={`mbc-ctrl-r-${key}`} className={`mbc-ctrl-card${selectedComponentKey === key ? ' mbc-ctrl-selected' : ''}`}>
                       <span className="mbc-ctrl-label" title={label}>{label}</span>
                       <div className="mbc-stepper">
                         <button
@@ -1175,6 +1246,34 @@ export default function MagicBusinessCard() {
               <button type="button" className="secondary" disabled={busy} style={{ width: 'auto' }} onClick={handleRemoveImage}>
                 Remove
               </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {card?.available && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <p style={{ margin: 0, fontWeight: 700 }}>Advertisement video <small style={{ fontWeight: 400, color: 'var(--text-dim)' }}>opens beside the card when scanned</small></p>
+              <p className="hint" style={{ margin: '2px 0 0' }}>
+                MP4/MOV, up to 80MB. When someone scans your card, this video slides out from the card's right edge (its width grows left to right) and plays on a loop. Switch it off any time without losing the upload.
+              </p>
+              {card?.adVideoUrl ? <video src={card.adVideoUrl} muted loop playsInline controls style={{ marginTop: 10, width: '100%', maxWidth: 320, borderRadius: 10, background: '#000' }} /> : null}
+            </div>
+            <input ref={adInputRef} type="file" accept="video/mp4,video/quicktime" style={{ display: 'none' }} onChange={(e) => { handlePickAdVideo(e.target.files?.[0]); e.target.value = ''; }} />
+            <button type="button" className="secondary" disabled={busy} style={{ width: 'auto' }} onClick={() => adInputRef.current?.click()}>
+              {card?.adVideoUrl ? 'Replace' : 'Upload'}
+            </button>
+            {card?.adVideoUrl && (
+              <>
+                <button type="button" disabled={busy} style={{ width: 'auto' }} onClick={handleToggleAd} aria-pressed={Boolean(card?.adEnabled)}>
+                  {card?.adEnabled ? '✓ Enabled -- turn off' : 'Turn on'}
+                </button>
+                <button type="button" className="secondary" disabled={busy} style={{ width: 'auto' }} onClick={handleRemoveAdVideo}>
+                  Remove
+                </button>
+              </>
             )}
           </div>
         </div>

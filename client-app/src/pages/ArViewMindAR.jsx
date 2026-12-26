@@ -519,7 +519,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
     obj.rotation.set(THREE.MathUtils.degToRad(rotX ?? 0), THREE.MathUtils.degToRad(rotY ?? 0), THREE.MathUtils.degToRad(rotZ ?? 0));
   }
 
-  const buttonTheme = themeOf(layout?.buttonTheme);
+  const buttonTheme = themeOf('classic');
   const iconTheme = isIconTheme(buttonTheme);
 
   function pillContent(el, iconUrl, kind, href) {
@@ -585,7 +585,8 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
       {visible &&
         pillScreens.map((s) => {
           if (!s.visible) return null;
-          const style = { position: 'fixed', left: 0, top: 0, transform: `translate3d(${s.x}px, ${s.y}px, 0) translate(-50%, -50%)`, willChange: 'transform' };
+          const pillPos = s.id.startsWith('custom:') ? layout.customElements?.[s.id.slice('custom:'.length)] : layout[s.id];
+          const style = { position: 'fixed', left: 0, top: 0, transform: `translate3d(${s.x}px, ${s.y}px, 0) translate(-50%, -50%) scale(${pillPos?.scale ?? 1})`, willChange: 'transform' };
           if (s.id.startsWith('custom:')) {
             const key = s.id.slice('custom:'.length);
             const def = arComponents.find((c) => c.key === key);

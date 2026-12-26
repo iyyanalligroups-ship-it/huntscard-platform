@@ -3824,6 +3824,7 @@ function serializeStreetArt(doc) {
     name: doc.name,
     description: doc.description,
     location: doc.location,
+    mapUrl: doc.mapUrl || '',
     imageUrl: doc.imageUrl,
     imageWidth: doc.imageWidth,
     imageHeight: doc.imageHeight,
@@ -3877,21 +3878,12 @@ router.patch('/street-art/:id', requireAdmin, async (req, res) => {
     if (req.body.name !== undefined) doc.name = req.body.name;
     if (req.body.description !== undefined) doc.description = req.body.description;
     if (req.body.location !== undefined) doc.location = req.body.location;
-    if (req.body.priceAmount !== undefined) {
-      doc.priceAmount = req.body.priceAmount === '' || req.body.priceAmount === null ? null : Number(req.body.priceAmount);
+    if (req.body.mapUrl !== undefined) {
+      const mapUrl = String(req.body.mapUrl || '').trim();
+      if (mapUrl && !/^https?:\/\//i.test(mapUrl)) return res.status(400).json({ error: 'The map link must start with http:// or https://' });
+      doc.mapUrl = mapUrl;
     }
-    if (req.body.discountPriceAmount !== undefined) {
-      doc.discountPriceAmount = req.body.discountPriceAmount === '' || req.body.discountPriceAmount === null ? null : Number(req.body.discountPriceAmount);
-    }
-    if (req.body.weightGrams !== undefined) {
-      const grams = Number(req.body.weightGrams);
-      if (!Number.isFinite(grams) || grams <= 0) {
-        return res.status(400).json({ error: 'weightGrams must be a positive number' });
-      }
-      doc.weightGrams = grams;
-    }
-    const packError = applyPackFields(doc, req.body);
-    if (packError) return res.status(400).json({ error: packError });
+    // Street Art is not sold any more, so the price, weight and pack fields are no longer edited here.
     doc.updatedBy = req.admin?.email || 'unknown';
     await doc.save();
     res.json(serializeStreetArt(doc));

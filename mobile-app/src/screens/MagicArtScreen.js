@@ -36,7 +36,7 @@ export function MagicArtGallery({ navigation, embedded = false }) {
     <Tabs value={kind} onChange={setKind} tabs={[{ key: 'magic', label: 'Magic Poster' }, { key: 'street', label: 'Street Art' }]} />
     <Message>{error}</Message>
     {!pieces && !error ? <Loading /> : null}
-    {pieces && pieces.length === 0 ? <Empty>{kind === 'street' ? 'No Street Art for sale yet — check back soon.' : 'Nothing here yet — check back soon.'}</Empty> : null}
+    {pieces && pieces.length === 0 ? <Empty>{kind === 'street' ? 'No Street Art yet — check back soon.' : 'Nothing here yet — check back soon.'}</Empty> : null}
     {pieces?.map((piece, i) => (
       <PosterTile key={piece._id} piece={piece} navigation={navigation} name={piece.name || `${kind === 'street' ? 'Street Art' : 'Art'} ${i + 1}`} onAdd={() => add(piece)} added={addedId === piece._id} />
     ))}
