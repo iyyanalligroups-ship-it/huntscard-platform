@@ -243,6 +243,13 @@ export default function MagicCamera() {
   const [profile, setProfile] = useState(null); // this client's own contact/social info -- scoped mode only, feeds the pill bar below
   const [magicComponentDefs, setMagicComponentDefs] = useState([]); // admin-defined custom components (AttributeDefinition.magicComponent) -- scoped mode only
   const [socialMenuOpen, setSocialMenuOpen] = useState(false);
+  // Gallery (/magic-camera) only: whose Magic Business Card is being tracked right now, so its buttons can show too.
+  const [galleryOwner, setGalleryOwner] = useState(null); // { clientId, cardNumber } | null
+  const ownerId = clientId || galleryOwner?.clientId || null;
+  const ownerRef = useRef(null);
+  ownerRef.current = ownerId;
+  const pillTargetRef = useRef(0); // which target's tracked pose the buttons ride on
+  const allDimsRef = useRef([]);
   const [loadError, setLoadError] = useState('');
   const startedRef = useRef(false); // guards against double-start under StrictMode, same pattern as ArViewMindAR.jsx
 
@@ -351,6 +358,32 @@ export default function MagicCamera() {
   }
 
   useEffect(() => {
+    if (clientId || !galleryOwner) return;
+    setScopedCard(undefined);
+    let cancelled = false;
+    (async () => {
+      let number = galleryOwner.cardNumber;
+      let card = null;
+      if (number != null) {
+        card = await api.getPublicMagicCard(galleryOwner.clientId, number).catch(() => null);
+      } else {
+        // An older server does not say which of the client's cards this is. Find it by its image, so the layout saved for
+        // THAT card is used and not the client's default one.
+        const strip = (u) => String(u || '').split('?')[0];
+        for (let n = 1; n <= 8 && !card; n += 1) {
+          const c = await api.getPublicMagicCard(galleryOwner.clientId, n).catch(() => null);
+          if (c && strip(c.imageUrl) === strip(galleryOwner.imageUrl)) { card = c; number = n; }
+        }
+      }
+      if (cancelled) return;
+      setScopedCard(card);
+      api.getPublicProfile(galleryOwner.clientId, number).then((p) => { if (!cancelled) setProfile(p); }).catch(() => { });
+    })();
+    api.getAttributeDefinitions().then((all) => setMagicComponentDefs(all.filter((a) => a.magicComponent))).catch(() => { });
+    return () => { cancelled = true; };
+  }, [clientId, galleryOwner?.clientId, galleryOwner?.cardNumber, galleryOwner?.imageUrl]);
+
+  useEffect(() => {
     // Warm up camera permission & stream immediately in parallel
     ensureCameraStarted();
 
@@ -433,7 +466,7 @@ export default function MagicCamera() {
   // guarantees at least one correct pass after BOTH are actually ready,
   // regardless of which finished first.
   useEffect(() => {
-    if (!clientId || !dimensionsRef.current) return;
+    if (!ownerId || !dimensionsRef.current) return;
     const [markerWidth, markerHeight] = dimensionsRef.current;
     const toLocal = (pos) => {
       const p = pos || { x: 50, y: 120, z: 0 };
@@ -466,7 +499,7 @@ export default function MagicCamera() {
       ...customPills,
     ].filter(Boolean);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clientId, scopedCard, profile, magicComponentDefs, status]);
+  }, [ownerId, scopedCard, profile, magicComponentDefs, status]);
 
   function cleanup() {
     clearInterval(diagnosticIntervalRef.current);
@@ -811,7 +844,13 @@ export default function MagicCamera() {
             if (!foundFlags[targetIndex]) {
               foundFlags[targetIndex] = true;
               const nowMs = performance.now();
-              entry.adMeshes.forEach((m) => { m.userData.start = nowMs; });
+              entry.adMeshes.forEach((m) => { if (!m.userData.opened) { m.userData.start = nowMs; m.userData.opened = true; } });
+              // Gallery: a found Magic Business Card brings its owner's buttons along.
+              if (!clientId && target?.clientId) {
+                pillTargetRef.current = targetIndex;
+                dimensionsRef.current = allDimsRef.current[targetIndex] || null;
+                setGalleryOwner((cur) => (cur?.clientId === target.clientId && cur?.cardNumber === target.cardNumber && cur?.imageUrl === target.imageUrl ? cur : { clientId: target.clientId, cardNumber: target.cardNumber, imageUrl: target.imageUrl }));
+              }
               // Sound plays only for Special Edition cards (or Magic Art with overlays) while tracked
               const isSpecial = Boolean(target?.isSpecialEdition || target?.overlays);
               entry.pendingActivators.splice(0).forEach((run) => run());
@@ -831,7 +870,7 @@ export default function MagicCamera() {
             if (foundFlags[targetIndex]) {
               foundFlags[targetIndex] = false;
               entry.videoEls.forEach((v) => { v.muted = true; });
-              entry.adMeshes.forEach((m) => { m.userData.start = null; m.scale.x = 0.0001; });
+              // The ad video keeps its opened state when tracking blips -- it only opens (animates) the first time.
               // Only drop back to "scanning" once NOTHING is tracked --
               // avoids flicker if tracking briefly overlaps while
               // switching between two nearby pieces.
@@ -846,6 +885,7 @@ export default function MagicCamera() {
       controllerRef.current = controller;
 
       const { dimensions } = controller.addImageTargetsFromBuffer(buffer);
+      allDimsRef.current = dimensions;
       if (clientId) dimensionsRef.current = dimensions[0]; // feeds the pill-layout effect below, which may run before OR after this depending on when `profile` resolves
 
       camera.projectionMatrix.fromArray(controller.getProjectionMatrix());
@@ -1014,7 +1054,7 @@ export default function MagicCamera() {
         const adNow = performance.now();
         targetEntries.forEach((entry) => {
           entry.adMeshes.forEach((m) => {
-            const t = m.userData.start == null ? 0 : Math.min(1, (adNow - m.userData.start - 400) / 1100); // short pause, then slide open
+            const t = m.userData.start == null ? 0 : Math.min(1, (adNow - m.userData.start - 400) / 1100); // short pause, slides open ONCE, then stays open (no loop)
             const eased = 1 - Math.pow(1 - Math.max(0, t), 3);
             m.scale.x = Math.max(0.0001, eased);
           });
@@ -1050,8 +1090,8 @@ export default function MagicCamera() {
           }
         });
         renderer.render(scene, camera);
-        const entry = targetEntries[0];
-        if (clientId && entry?.anchorGroup.visible && pillLayoutRef.current.length) {
+        const entry = targetEntries[clientId ? 0 : pillTargetRef.current] || targetEntries[0];
+        if (ownerRef.current && entry?.anchorGroup.visible && pillLayoutRef.current.length) {
           const cw = window.innerWidth;
           const ch = window.innerHeight;
           const canvasW = canvas.width;
@@ -1085,8 +1125,8 @@ export default function MagicCamera() {
             return { id, x: cw / 2 + (px - vw / 2) * cover, y: ch / 2 + (py - vh / 2) * cover, visible: ndcHelper.z <= 1, rotation, scale };
           });
           setPillScreens(next);
-        } else if (clientId && pillLayoutRef.current.length) {
-          setPillScreens([]);
+        } else if (ownerRef.current && pillLayoutRef.current.length) {
+          setPillScreens((prev) => (prev.length ? [] : prev));
         }
 
         rafRef.current = requestAnimationFrame(renderLoop);
@@ -1175,42 +1215,7 @@ export default function MagicCamera() {
   // clean, full-screen tracking camera instead (same visual language as
   // ArView.jsx's live AR view: fixed full-screen, a close button, no
   // page chrome), auto-started already (see the effect above).
-  if (clientId) {
-    return (
-      <div style={{ position: 'fixed', inset: 0, background: '#000', overflow: 'hidden' }}>
-        <div
-          ref={containerRef}
-          style={{ position: 'absolute', inset: 0 }}
-        >
-          {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-          <video ref={cameraVideoRef} muted playsInline style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
-          <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
-        </div>
-
-        {(loadError || (!stillLoading && !hasArt)) && (
-          <div style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, color: '#fff', textAlign: 'center', zIndex: 30 }}>
-            <p style={{ maxWidth: 320 }}>{loadError || "This card doesn't have a Magic effect set up yet."}</p>
-            <Link to={`/c/${clientId}`} style={{ color: 'var(--holo-cyan, #5eead4)' }}>
-              View the normal profile instead
-            </Link>
-          </div>
-        )}
-
-        {status === 'scanning' && (
-          <div style={{ position: 'fixed', bottom: 40, left: '50%', transform: 'translateX(-50%)', background: 'rgba(0,0,0,0.6)', color: '#fff', padding: '10px 18px', borderRadius: 999, fontSize: 13, fontWeight: 600, textAlign: 'center', zIndex: 10 }}>
-            Point your camera at your card
-          </div>
-        )}
-
-        {/* AR component buttons -- 3D-anchored to the tracked card (move
-            and rotate with it, projected fresh every frame through the
-            live tracked matrix, see renderLoop above), not a fixed
-            on-screen bar. Icon + label, with a hover lift / click "press"
-            animation (see .magic-pill-btn, styles.css) -- a deliberately
-            different shape/style from AR Layout's round icon pills, per
-            its own independent component-position editor in
-            MagicBusinessCard.jsx. */}
-        {pillScreens.map((s) => {
+  const pillsLayer = pillScreens.map((s) => {
           if (!s.visible) return null;
           const style = {
             position: 'fixed',
@@ -1306,7 +1311,44 @@ export default function MagicCamera() {
             );
           }
           return null;
-        })}
+  });
+
+  if (clientId) {
+    return (
+      <div style={{ position: 'fixed', inset: 0, background: '#000', overflow: 'hidden' }}>
+        <div
+          ref={containerRef}
+          style={{ position: 'absolute', inset: 0 }}
+        >
+          {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+          <video ref={cameraVideoRef} muted playsInline style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+          <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+        </div>
+
+        {(loadError || (!stillLoading && !hasArt)) && (
+          <div style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, color: '#fff', textAlign: 'center', zIndex: 30 }}>
+            <p style={{ maxWidth: 320 }}>{loadError || "This card doesn't have a Magic effect set up yet."}</p>
+            <Link to={`/c/${clientId}`} style={{ color: 'var(--holo-cyan, #5eead4)' }}>
+              View the normal profile instead
+            </Link>
+          </div>
+        )}
+
+        {status === 'scanning' && (
+          <div style={{ position: 'fixed', bottom: 40, left: '50%', transform: 'translateX(-50%)', background: 'rgba(0,0,0,0.6)', color: '#fff', padding: '10px 18px', borderRadius: 999, fontSize: 13, fontWeight: 600, textAlign: 'center', zIndex: 10 }}>
+            Point your camera at your card
+          </div>
+        )}
+
+        {/* AR component buttons -- 3D-anchored to the tracked card (move
+            and rotate with it, projected fresh every frame through the
+            live tracked matrix, see renderLoop above), not a fixed
+            on-screen bar. Icon + label, with a hover lift / click "press"
+            animation (see .magic-pill-btn, styles.css) -- a deliberately
+            different shape/style from AR Layout's round icon pills, per
+            its own independent component-position editor in
+            MagicBusinessCard.jsx. */}
+        {pillsLayer}
 
         <Link
           to={`/c/${clientId}`}
@@ -1402,6 +1444,8 @@ export default function MagicCamera() {
           )}
         </>
       )}
+
+      {pillsLayer}
 
       {status !== 'idle' && (
         <button
