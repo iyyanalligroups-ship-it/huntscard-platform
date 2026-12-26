@@ -28,7 +28,8 @@ export default function ZingConfigureScreen({ navigation }) {
     Promise.all([api.getProfile(), api.getMyCards().catch(() => []), SecureStore.getItemAsync(PREF_KEY).catch(() => null)])
       .then(([p, c, pref]) => {
         setProfile(p); setCards(Array.isArray(c) ? c : []);
-        setCardNumber(p.primaryCardNumber ?? c?.[0]?.cardNumber ?? null);
+        const zingCards = (Array.isArray(c) ? c : []).filter((x) => x.zingEnabled !== false);
+        setCardNumber(zingCards.find((x) => x.cardNumber === p.primaryCardNumber)?.cardNumber ?? zingCards[0]?.cardNumber ?? p.primaryCardNumber ?? c?.[0]?.cardNumber ?? null);
         setOn(pref === '1');
       })
       .catch((e) => setError(e.message))
@@ -87,7 +88,7 @@ export default function ZingConfigureScreen({ navigation }) {
     </Screen>;
   }
 
-  const cardOptions = cards.map((c) => ({ value: String(c.cardNumber), label: `${c.label || c.variantName || c.planName || 'Card'} #${c.cardNumber}` }));
+  const cardOptions = cards.filter((c) => c.zingEnabled !== false).map((c) => ({ value: String(c.cardNumber), label: `${c.label || c.variantName || c.planName || 'Card'} #${c.cardNumber}` }));
 
   return <Screen>
     <Title subtitle="Tap your phone on another phone to share your profile link. It works only while this screen is open.">Zing Configure</Title>

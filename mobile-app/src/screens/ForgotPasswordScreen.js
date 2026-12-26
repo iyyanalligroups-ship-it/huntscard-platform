@@ -35,26 +35,26 @@ export default function ForgotPasswordScreen({ navigation }) {
 
   const run = (fn) => async () => { setBusy(true); setError(''); try { await fn(); } catch (err) { setError(err.message); } finally { setBusy(false); } };
 
-  const sendCode = run(async () => { await api.forgotPassword(email.trim()); setStep('otp'); startCooldown(); });
+  const sendCode = run(async () => { if (!email.trim()) throw new Error('Enter your email address.'); await api.forgotPassword(email.trim()); setStep('otp'); startCooldown(); });
   const resend = run(async () => { await api.forgotPassword(email.trim()); setOtp(''); startCooldown(); });
-  const verify = run(async () => { const r = await api.verifyForgotPasswordOtp(email.trim(), otp.trim()); setToken(r.token); setStep('password'); clearInterval(timer.current); });
+  const verify = run(async () => { if (otp.trim().length < 4) throw new Error('Enter the code you received.'); const r = await api.verifyForgotPasswordOtp(email.trim(), otp.trim()); setToken(r.token); setStep('password'); clearInterval(timer.current); });
   const reset = run(async () => {
     if (password !== confirm) throw new Error('Passwords do not match');
     await api.resetPassword(token, password); setStep('done');
   });
 
   const [title, description] = COPY[step];
-  return <Screen><Card style={styles.form}>
+  return <Screen keyboardTaps="always"><Card style={styles.form}>
     <Text style={styles.step}>{step === 'done' ? 'Recovery complete' : `Step ${step === 'email' ? 1 : step === 'otp' ? 2 : 3} of 3`}</Text>
     <Title subtitle={step === 'otp' ? `We sent a 6-digit code to ${email}. Enter it below to continue.` : description}>{title}</Title>
     <Message>{error}</Message>
     {step === 'email' ? <>
       <Field label="Account email" placeholder="name@example.com" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-      <Button title={busy ? 'Sending…' : 'Send verification code'} disabled={busy || !email.trim()} onPress={sendCode} />
+      <Button title={busy ? 'Sending…' : 'Send verification code'} disabled={busy} onPress={sendCode} />
     </> : null}
     {step === 'otp' ? <>
       <Field label="Verification code" placeholder="Enter 6-digit code" value={otp} onChangeText={setOtp} keyboardType="number-pad" maxLength={6} />
-      <Button title={busy ? 'Verifying…' : 'Verify code'} disabled={busy || otp.length < 4} onPress={verify} />
+      <Button title={busy ? 'Verifying…' : 'Verify code'} disabled={busy} onPress={verify} />
       <Button kind="secondary" title={cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'} disabled={busy || cooldown > 0} onPress={resend} />
       <Button kind="ghost" title="Change email" onPress={() => { setStep('email'); setOtp(''); setError(''); clearInterval(timer.current); setCooldown(0); }} />
     </> : null}

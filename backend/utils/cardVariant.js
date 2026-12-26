@@ -12,7 +12,7 @@ const CardPlan = require('../models/CardPlan');
 async function buildVariantMap(cards) {
   const planKeys = [...new Set(cards.map((c) => c.cardType).filter(Boolean))];
   const plans = await CardPlan.find({ key: { $in: planKeys } })
-    .select('key name variants requiresDesignUpload arEnabled magicEnabled');
+    .select('key name variants requiresDesignUpload arEnabled zingEnabled magicEnabled');
   const variantByKey = {};
   const planByKey = {};
   for (const p of plans) {
@@ -79,6 +79,7 @@ async function resolveCardVariant(card, mapsOrNull) {
     modelType: variant?.modelType || null,
     requiresDesignUpload: Boolean(plan?.requiresDesignUpload),
     arEnabled: Boolean(plan?.arEnabled),
+    zingEnabled: Boolean(plan?.zingEnabled),
     magicEnabled: Boolean(plan?.magicEnabled),
     // Printed-QR convention used by AR Layout/tracking: Magic plans
     // (Limited Edition + Custom Card) print the QR on the front near the

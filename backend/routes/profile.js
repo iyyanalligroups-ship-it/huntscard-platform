@@ -247,7 +247,14 @@ async function withPlanFlags(client) {
   clientObj.arEnabled = !!plan?.arEnabled;
   // cardType is the plan's internal key (it keeps its old value if the plan is renamed); planName is what to show.
   clientObj.planName = plan?.name || null;
+  // Zing is allowed when ANY of the client's cards is on a plan that includes it. Client.cardType only mirrors the first card
+  // bought, so a client whose Zing card is not their first card (for example a Custom Card bought later) was told Zing was not in their plan.
   clientObj.zingEnabled = !!plan?.zingEnabled;
+  if (!clientObj.zingEnabled) {
+    const ownCards = await Card.find({ clientId: client.clientId }).select('cardType');
+    const keys = [...new Set(ownCards.map((c) => c.cardType).filter(Boolean))];
+    if (keys.length) clientObj.zingEnabled = Boolean(await CardPlan.exists({ key: { $in: keys }, zingEnabled: true }));
+  }
 
   // Client.cardType/cardVariantId are a legacy mirror of whichever card
   // was purchased FIRST -- for a client whose real (only, or primary)
@@ -1404,6 +1411,7 @@ router.get('/cards', requireAuth, async (req, res) => {
           // SELECTED card instead of the account-level Client.cardType,
           // without a second round trip per card.
           arEnabled: resolved.arEnabled,
+          zingEnabled: resolved.zingEnabled,
           magicEnabled: resolved.magicEnabled,
           qrSide: resolved.qrSide,
           qrPosition: resolved.defaultQrPosition,

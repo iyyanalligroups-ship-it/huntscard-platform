@@ -7,7 +7,8 @@ import { recordTap } from '../lib/activityTracker.js';
 import { colors, radius } from '../theme/colors.js';
 
 // onEndReached fires when the user scrolls within ~300px of the bottom (infinite scroll).
-export function Screen({ children, refreshing, onRefresh, onEndReached, contentStyle, scroll = true, scrollEnabled = true, scrollRef }) {
+// keyboardTaps: 'handled' (default) lets a button press work while the keyboard is open; 'always' also never spends the first tap closing the keyboard.
+export function Screen({ children, refreshing, onRefresh, onEndReached, contentStyle, scroll = true, scrollEnabled = true, scrollRef, keyboardTaps = 'handled' }) {
   if (!scroll) return <SafeAreaView style={styles.safe} edges={[]}>{children}</SafeAreaView>;
   return (
     <SafeAreaView style={styles.safe} edges={[]}>
@@ -15,7 +16,7 @@ export function Screen({ children, refreshing, onRefresh, onEndReached, contentS
         ref={scrollRef}
         style={styles.safe}
         contentContainerStyle={[styles.screen, contentStyle]}
-        keyboardShouldPersistTaps="handled"
+        keyboardShouldPersistTaps={keyboardTaps}
         scrollEnabled={scrollEnabled}
         scrollEventThrottle={200}
         onScroll={onEndReached ? ({ nativeEvent: { layoutMeasurement, contentOffset, contentSize } }) => {

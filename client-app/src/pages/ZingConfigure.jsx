@@ -33,9 +33,9 @@ export default function ZingConfigure() {
     Promise.all([api.getProfile(), api.getMyCards().catch(() => [])])
       .then(([p, c]) => {
         setProfile(p);
-        const list = Array.isArray(c) ? c : [];
+        const list = (Array.isArray(c) ? c : []).filter((x) => x.zingEnabled !== false); // only cards on a plan with Zing
         setCards(list);
-        setCardNumber(p.primaryCardNumber ?? list[0]?.cardNumber ?? null);
+        setCardNumber(list.find((x) => x.cardNumber === p.primaryCardNumber)?.cardNumber ?? list[0]?.cardNumber ?? p.primaryCardNumber ?? null);
       })
       .catch((e) => setError(e.message || 'Could not load your profile.'));
   }, []);

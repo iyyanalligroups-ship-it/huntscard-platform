@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../auth/AuthContext.js';
 import { api } from '../api/client.js';
-import { Button, Card, Field, Message, PasswordField, Screen, Title, ui } from '../components/ui.js';
+import { Button, Card, Field, PasswordField, Screen, Title, ui } from '../components/ui.js';
+import { useToast } from '../components/Toast.js';
 import { colors } from '../theme/colors.js';
 import { onlyDigits } from '../lib/format.js';
 
@@ -15,15 +16,27 @@ export default function LoginScreen({ navigation }) {
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  // Messages pop up as a toast at the top instead of sitting inside the form. setError('') / setMessage('') just do nothing.
+  const [toast, showToast] = useToast();
+  const setError = (text) => { if (text) showToast(text, 'error'); };
+  const setMessage = (text) => { if (text) showToast(text, 'success'); };
+
+  // The buttons stay disabled until the form is valid: a real email or a 10-digit phone number, plus a password; a 10-digit phone for OTP, plus the code.
+  const id = identifier.trim();
+  const identifierOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(id) || /^\d{10}$/.test(id.replace(/[\s-]/g, ''));
+  const passwordFormOk = identifierOk && password.length > 0;
+  const otpFormOk = phone.length === 10 && (!otpSent || otp.trim().length >= 4);
 
   async function submitPassword() {
+    if (busy) return;
+    if (!passwordFormOk) { setError(identifierOk ? 'Enter your password.' : 'Enter a valid email or 10-digit phone number.'); return; }
     setBusy(true); setError('');
     try { await signIn(identifier.trim(), password); } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
 
   async function requestOtp() {
+    if (busy) return;
+    if (phone.length !== 10) { setError('Enter your 10-digit phone number.'); return; }
     setBusy(true); setError(''); setMessage('');
     try {
       const response = await api.requestLoginOtp(phone.trim());
@@ -33,13 +46,16 @@ export default function LoginScreen({ navigation }) {
   }
 
   async function verifyOtp() {
+    if (busy) return;
+    if (otp.trim().length < 4) { setError('Enter the code you received.'); return; }
     setBusy(true); setError('');
     try { await signInWithOtp(phone.trim(), otp.trim()); } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Screen contentStyle={styles.content}>
+      {toast}
+      <Screen contentStyle={styles.content} keyboardTaps="always">
         <View style={styles.brand}><View style={styles.logoTile}><Image source={require('../../assets/wolf-source.png')} style={styles.logoImg} resizeMode="contain" /></View><Text style={styles.logo}>HuntsTAG</Text><Text style={styles.tagline}>Your smart identity, in your pocket.</Text></View>
         <Card style={styles.form}>
           <Title subtitle="Use the same account as the HuntsTAG client website.">Welcome back</Title>
@@ -48,15 +64,14 @@ export default function LoginScreen({ navigation }) {
             <Button compact title="Phone OTP" kind={mode === 'otp' ? 'primary' : 'secondary'} onPress={() => { setMode('otp'); setPhone((p) => p || onlyDigits(identifier, 10)); setError(''); }} style={styles.tab} />
           </View>
           {mode === 'password' ? <>
-            <Field label="Email or phone" placeholder="Email or 10-digit phone number" value={identifier} onChangeText={setIdentifier} autoCapitalize="none" keyboardType="email-address" />
-            <PasswordField label="Password" placeholder="Your password" value={password} onChangeText={setPassword} />
-            <Button title={busy ? 'Signing in…' : 'Sign in'} disabled={busy || !identifier.trim() || !password} onPress={submitPassword} />
+            <Field label="Email or phone" placeholder="Email or 10-digit phone number" value={identifier} onChangeText={setIdentifier} autoCapitalize="none" keyboardType="email-address" returnKeyType="next" />
+            <PasswordField label="Password" placeholder="Your password" value={password} onChangeText={setPassword} returnKeyType="go" onSubmitEditing={submitPassword} />
+            <Button title={busy ? 'Signing in…' : 'Sign in'} disabled={busy || !passwordFormOk} onPress={submitPassword} />
           </> : <>
             <Field label="Phone number" placeholder="10-digit phone number" value={phone} onChangeText={(v) => setPhone(onlyDigits(v, 10))} keyboardType="number-pad" maxLength={10} hint="OTP login works with the phone number only." />
             {otpSent && <Field label="6-digit OTP" placeholder="Enter the code you received" value={otp} onChangeText={setOtp} keyboardType="number-pad" maxLength={6} />}
-            <Button title={busy ? 'Please wait…' : otpSent ? 'Verify OTP' : 'Send OTP'} disabled={busy || phone.length !== 10 || (otpSent && otp.length < 4)} onPress={otpSent ? verifyOtp : requestOtp} />
+            <Button title={busy ? 'Please wait…' : otpSent ? 'Verify OTP' : 'Send OTP'} disabled={busy || !otpFormOk} onPress={otpSent ? verifyOtp : requestOtp} />
           </>}
-          <Message>{error}</Message><Message tone="success">{message}</Message>
           <Button title="Create an account" kind="secondary" onPress={() => navigation.navigate('Register')} />
           <Button title="Forgot password?" kind="secondary" onPress={() => navigation.navigate('ForgotPassword')} />
           <Button title="Browse without an account" kind="ghost" onPress={() => navigation.navigate('Public')} />

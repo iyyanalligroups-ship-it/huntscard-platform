@@ -68,12 +68,12 @@ export default function RegisterScreen({ navigation }) {
   }
 
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <Screen><Card style={styles.form}>
+    <Screen keyboardTaps="always"><Card style={styles.form}>
       <Title subtitle="Free to sign up — pick and pay for your card once you're in.">Create your account</Title>
       <Field label="Full name" placeholder="e.g. Priya Sharma" autoComplete="name" value={form.fullName} onChangeText={set('fullName')} />
       <Field label="Contact number" placeholder="e.g. 9876543210" autoComplete="tel" value={form.phone} onChangeText={changePhone} keyboardType="number-pad" maxLength={10} editable={!phoneToken} hint={phoneToken ? 'Phone number verified ✓' : 'Enter exactly 10 digits, then verify it with a code sent by SMS.'} />
       {!phoneToken ? <View style={styles.otpBox}>
-        <Button kind="secondary" title={otpBusy && !otpSent ? 'Sending…' : otpSent ? (cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code') : 'Send verification code'} disabled={otpBusy || form.phone.length !== 10 || cooldown > 0} onPress={sendOtp} />
+        <Button kind="secondary" title={otpBusy && !otpSent ? 'Sending…' : otpSent ? (cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code') : 'Send verification code'} disabled={otpBusy || cooldown > 0} onPress={sendOtp} />
         {otpSent ? <>
           <Field label="Verification code" placeholder="6-digit code" autoComplete="sms-otp" textContentType="oneTimeCode" value={otp} onChangeText={(v) => setOtp(onlyDigits(v, 6))} keyboardType="number-pad" maxLength={6} />
           <Button title={otpBusy ? 'Verifying…' : 'Verify phone'} disabled={otpBusy || otp.length !== 6} onPress={verifyOtp} />
