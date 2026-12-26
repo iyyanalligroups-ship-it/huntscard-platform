@@ -981,6 +981,7 @@ router.get('/magic-cards', async (req, res) => {
       results.push({
         clientId: doc.clientId,
         cardNumber: doc.cardNumber,
+        layoutCustomized: Boolean(doc.layoutCustomized),
         imageUrl,
         imageWidth: doc.imageWidth,
         imageHeight: doc.imageHeight,

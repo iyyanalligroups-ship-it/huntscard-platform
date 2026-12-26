@@ -178,6 +178,59 @@ function getActiveArt(pieces) {
 // /api/public/street-art), no fallback for either since a draft
 // card/piece shouldn't be publicly scannable just because it has content
 // uploaded.
+// ---- Look-alike cards of ONE client ----
+// A client can have several active cards whose artwork is the same picture cropped differently. The tracker cannot tell those
+// apart (it reports whichever it matched), so scanning one could show another's layout. Cards of the same client whose images
+// look alike are therefore tracked as ONE target -- the one the client has set up (own layout, then an ad video, then the
+// lowest card number). Cards with genuinely different artwork are untouched and stay separate targets.
+const LOOKALIKE_MAX_DISTANCE = 18; // of 64 bits; unrelated pictures sit around 32
+const _hashCache = new Map();
+function imageHash(url) {
+  const key = String(url || '').split('?')[0];
+  if (!_hashCache.has(key)) {
+    _hashCache.set(key, new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = 9; c.height = 8;
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0, 9, 8);
+          const d = ctx.getImageData(0, 0, 9, 8).data;
+          const bits = [];
+          for (let y = 0; y < 8; y += 1) for (let x = 0; x < 8; x += 1) {
+            const a = (y * 9 + x) * 4; const b = (y * 9 + x + 1) * 4;
+            bits.push(d[a] * 0.3 + d[a + 1] * 0.59 + d[a + 2] * 0.11 > d[b] * 0.3 + d[b + 1] * 0.59 + d[b + 2] * 0.11 ? 1 : 0);
+          }
+          resolve(bits);
+        } catch { resolve(null); }
+      };
+      img.onerror = () => resolve(null);
+      img.src = url;
+    }));
+  }
+  return _hashCache.get(key);
+}
+function hashDistance(a, b) { let n = 0; for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) n += 1; return n; }
+async function dropLookAlikeCards(targets) {
+  const byClient = new Map();
+  targets.forEach((t, i) => { if (t?.clientId) { if (!byClient.has(t.clientId)) byClient.set(t.clientId, []); byClient.get(t.clientId).push(i); } });
+  const drop = new Set();
+  for (const idxs of byClient.values()) {
+    if (idxs.length < 2) continue;
+    const hashes = await Promise.all(idxs.map((i) => imageHash(targets[i].imageUrl)));
+    const rank = (i) => [targets[i].layoutCustomized ? 0 : 1, targets[i].adVideoUrl ? 0 : 1, targets[i].cardNumber ?? 999];
+    const order = idxs.map((i, k) => ({ i, h: hashes[k] })).sort((x, y) => { const a = rank(x.i); const b = rank(y.i); return a[0] - b[0] || a[1] - b[1] || a[2] - b[2]; });
+    const kept = [];
+    for (const cand of order) {
+      if (cand.h && kept.some((k) => k.h && hashDistance(k.h, cand.h) <= LOOKALIKE_MAX_DISTANCE)) drop.add(cand.i);
+      else kept.push(cand);
+    }
+  }
+  return drop.size ? targets.filter((_, i) => !drop.has(i)) : targets;
+}
+
 function getActiveTargets(pieces, cards, streetArt) {
   return [...getActiveArt(pieces), ...(cards || []), ...(streetArt || [])];
 }
@@ -534,8 +587,17 @@ export default function MagicCamera() {
   // running compile reports through this ref instead, so whoever is
   // listening NOW (handleStart) gets every update.
   const compileProgressRef = useRef(null);
-  function getCompiledBuffer(targets, onProgress) {
+  const dedupePrewarmRef = useRef(null);
+  function getCompiledBuffer(rawTargets, onProgress) {
     if (onProgress) compileProgressRef.current = onProgress;
+    if (clientId) return compileTargets(rawTargets);
+    const rawKey = rawTargets.map((p) => normalizeTargetUrl(p.imageUrl)).join('|');
+    if (dedupePrewarmRef.current?.key === rawKey) return dedupePrewarmRef.current.promise;
+    const promise = dropLookAlikeCards(rawTargets).then((kept) => compileTargets(kept));
+    dedupePrewarmRef.current = { key: rawKey, promise };
+    return promise;
+  }
+  function compileTargets(targets) {
     // Cache key: stable fingerprint of every target's image URL, PLUS the
     // resolution each one would compile at. If the admin changes/
     // re-uploads an image the URL changes, the key changes, and the old
