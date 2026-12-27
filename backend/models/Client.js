@@ -197,6 +197,17 @@ const ClientSchema = new mongoose.Schema(
     // countdown timer alone.
     loginOtpLastSentAt: { type: Date, default: null },
 
+    // ---- Caller ID: "show my name when I call someone" (routes/callerId.js). Off unless the person turns it on AND proves the number
+    // with an SMS code; callerIdVerifiedPhone is the 10-digit number that was proved, and a lookup only matches while phone still equals it.
+    callerIdOptIn: { type: Boolean, default: false },
+    callerIdVerifiedPhone: { type: String, default: null },
+    callerIdOptInAt: { type: Date, default: null },
+    callerIdTid: { type: String, default: null }, // id of the lookup tokens this account has handed out; clearing it cancels them all
+    callerIdOtpHash: { type: String, default: null },
+    callerIdOtpExpiresAt: { type: Date, default: null },
+    callerIdOtpAttempts: { type: Number, default: 0 },
+    callerIdOtpLastSentAt: { type: Date, default: null },
+
     // ---- Admin-only fields, never editable via the client PUT route ----
     paid: { type: Boolean, default: false },
     blocked: { type: Boolean, default: false }, // blocks login only -- their public tap page keeps working
@@ -251,6 +262,7 @@ ClientSchema.index(
 // Login, OTP and forgot-password look an account up by phone on every call; without this index each of them reads the whole collection.
 // Not unique on purpose: existing data may hold repeated numbers and a unique build would fail.
 ClientSchema.index({ phone: 1 });
+ClientSchema.index({ callerIdVerifiedPhone: 1 }, { sparse: true }); // caller ID lookup
 // Admin lists and exports sort by newest / oldest.
 ClientSchema.index({ createdAt: 1 });
 

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api, clearSession, markPasswordChanged, onUnauthorized, readSession, saveSession } from '../api/client.js';
+import { forgetCallerId, refreshCallerIdToken } from '../native/callerId.js';
 import { flushActivity, setActivityToken, startActivityTracking } from '../lib/activityTracker.js';
 
 const AuthContext = createContext(null);
@@ -10,6 +11,7 @@ export function AuthProvider({ children }) {
 
   const signOut = useCallback(async () => {
     await flushActivity({ timeoutMs: 1500 }).catch(() => {}); // the last steps go out before the logout is reported
+    await forgetCallerId(); // cancel this phone's caller-ID lookup token while the login is still valid
     await clearSession();
     setSessionState(null);
   }, []);
@@ -17,6 +19,8 @@ export function AuthProvider({ children }) {
   // The activity tracker follows the login: it records only while a client is logged in.
   useEffect(() => { setActivityToken(session?.token || null); }, [session]);
   useEffect(() => startActivityTracking(), []);
+  // Caller ID already switched on: renew the lookup token at every start so the 60-day one never runs out.
+  useEffect(() => { if (session?.token) refreshCallerIdToken().catch(() => {}); }, [session?.clientId]);
 
   useEffect(() => {
     readSession().then((saved) => setSessionState(saved.token ? saved : null)).finally(() => setRestoring(false));

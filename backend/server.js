@@ -78,6 +78,7 @@ async function main() {
   app.use('/api/profile', supportTicketsRoutes);
   app.use('/api/profile', activityRoutes);
   app.use('/api/profile/coupon', couponRoutes);
+  app.use('/api/caller-id', require('./routes/callerId'));
   app.use('/api/public', publicRoutes);
   app.use('/api/public', require('./routes/publicMind'));
   app.use('/api/admin/auth', adminAuthRoutes);

@@ -32,6 +32,9 @@ export default function PosterTile({ piece, name, navigation, onAdd, added }) {
     {piece.chargeAmount ? <>
       <Text style={styles.price}>{sale ? <Text style={styles.strike}>₹{piece.priceAmount}  </Text> : null}<Text style={styles.priceNow}>₹{piece.chargeAmount}</Text></Text>
       {button(added ? 'Added ✓' : `Add to cart · ₹${piece.chargeAmount}`, onAdd)}
+      <Pressable onPress={openDetail} accessibilityRole="button" style={styles.detailBtn}>
+        <Text style={styles.detailText}>View details</Text>
+      </Pressable>
     </> : <View style={{ marginTop: 10 }}>{button('View details', openDetail)}</View>}
     </>}
   </View>;
@@ -46,5 +49,7 @@ const styles = StyleSheet.create({
   priceNow: { color: '#0d47a1', fontWeight: '800', fontSize: 16 },
   strike: { color: colors.textDim, fontSize: 13, textDecorationLine: 'line-through', fontWeight: '400' },
   addBtn: { minHeight: 46, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, shadowColor: '#0d47a1', shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 6 }, elevation: 4 },
+  detailBtn: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: '#2196f3', marginTop: 8 },
+  detailText: { color: '#0d47a1', fontSize: 15, fontWeight: '700' },
   addText: { color: '#fff', fontSize: 15, fontWeight: '700' },
 });
