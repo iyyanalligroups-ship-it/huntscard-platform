@@ -63,6 +63,72 @@ const ELEMENTS = [
   { key: 'huntsworld', label: 'Huntsworld Link', color: '#f5a524' },
 ];
 
+// ---- Real 3D tiles for the AR buttons ----
+// A glossy rounded tile with thickness, lying on the card's plane and floating at the saved height: it tilts, turns and shrinks with the
+// card like a real object (the page's flat buttons could not). Marker space is 1 = the card's width.
+function roundedRectShape(w, h, r) {
+  const x = -w / 2; const y = -h / 2;
+  const sh = new THREE.Shape();
+  sh.moveTo(x + r, y);
+  sh.lineTo(x + w - r, y); sh.quadraticCurveTo(x + w, y, x + w, y + r);
+  sh.lineTo(x + w, y + h - r); sh.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  sh.lineTo(x + r, y + h); sh.quadraticCurveTo(x, y + h, x, y + h - r);
+  sh.lineTo(x, y + r); sh.quadraticCurveTo(x, y, x + r, y);
+  return sh;
+}
+
+function makeTile(label, color, iconUrl) {
+  const hasIcon = Boolean(iconUrl);
+  const W = hasIcon ? 0.13 : 0.3;
+  const H = hasIcon ? 0.13 : 0.1;
+  const T = 0.025; // thickness
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(roundedRectShape(W, H, Math.min(W, H) * 0.24), { depth: T, bevelEnabled: false }),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.1 })
+  );
+  body.position.z = -T;
+  group.add(body);
+  const canvas = document.createElement('canvas');
+  canvas.width = hasIcon ? 256 : 512;
+  canvas.height = hasIcon ? 256 : 170;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  function paint(url) {
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = color;
+    const r = Math.min(canvas.width, canvas.height) * 0.24;
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(0, 0, canvas.width, canvas.height, r) : ctx.rect(0, 0, canvas.width, canvas.height);
+    ctx.fill();
+    if (url) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const box = canvas.height * 0.62;
+        const k = Math.min(box / img.width, box / img.height);
+        ctx.drawImage(img, (canvas.width - img.width * k) / 2, (canvas.height - img.height * k) / 2, img.width * k, img.height * k);
+        tex.needsUpdate = true;
+      };
+      img.src = url;
+    } else {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 64px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(label).toUpperCase(), canvas.width / 2, canvas.height / 2 + 4, canvas.width * 0.88);
+    }
+    tex.needsUpdate = true;
+  }
+  paint(iconUrl);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+  face.position.z = 0.001;
+  group.add(face);
+  group.userData.repaint = (url) => paint(url); // the icons list can arrive after the scene starts
+  return group;
+}
+
 export default function ArViewMindAR({ clientId, cardNumber }) {
   const [profile, setProfile] = useState(null);
   const [layout, setLayout] = useState(null);
@@ -83,6 +149,8 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
   const streamRef = useRef(null);
   const arContentVideoRef = useRef(null);
   const pillLayoutRef = useRef([]);
+  const iconsRef = useRef({});
+  const tilesRef = useRef([]); // [{ key, group }] -- the 3D tiles, repainted when the icon images arrive
   const mixerRef = useRef(null); // AnimationMixer for the loaded model, if it has any clips
   const startedRef = useRef(false); // guards against double-start under StrictMode
 
@@ -102,6 +170,11 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
       .then((all) => setArComponents(all.filter((a) => a.arComponent)))
       .catch(() => {});
   }, [clientId, cardNumber]);
+
+  iconsRef.current = icons; // the scene starts once and reads the latest icon list from here
+  useEffect(() => {
+    tilesRef.current.forEach(({ key, group }) => group.userData.repaint?.(icons?.[key] || null));
+  }, [icons]);
 
   useEffect(() => {
     return () => cleanup();
@@ -158,10 +231,30 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
   }, [profile, layout]);
 
   async function start() {
-    const targetImg = await buildArTargetImageEl(profile, layout, cardNumber);
+    // Every card this client has gets its own tracking target, so the scan can tell WHICH card is in front of the camera and use that card's
+    // own saved layout -- no ?card= needed in the link. A link that names a card (?card=N) keeps tracking just that one.
+    const cardsData = [{ n: Number(cardNumber) || 1, qrCard: cardNumber, profile, layout }];
+    if (!cardNumber) {
+      try {
+        const nums = await api.getPublicArCards(clientId);
+        const others = (Array.isArray(nums) ? nums : []).filter((n) => n !== 1);
+        const extra = await Promise.all(
+          others.map((n) =>
+            Promise.all([api.getPublicProfile(clientId, n, undefined, true), api.getPublicArLayout(clientId, n)])
+              .then(([p, l]) => ({ n, qrCard: n, profile: p, layout: l }))
+              .catch(() => null)
+          )
+        );
+        extra.forEach((e) => { if (e && !e.profile?.paused) cardsData.push(e); });
+      } catch {
+        // just the one card, as before
+      }
+    }
+    const targetImgs = [];
+    for (const c of cardsData) targetImgs.push(await buildArTargetImageEl(c.profile, c.layout, c.qrCard));
 
     const compiler = new Compiler();
-    await compiler.compileImageTargets([targetImg], () => {});
+    await compiler.compileImageTargets(targetImgs, () => {});
     const buffer = compiler.exportData();
 
     let stream;
@@ -198,19 +291,25 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
     await video.play();
 
     const canvas = canvasRef.current;
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    // The canvas must have the CAMERA FRAME's own shape: the tracker's projection matrix is built for that frame, and the page shows the
+    // video and this canvas both with object-fit: cover (crop to fill the screen). A screen-shaped canvas squeezed/stretched everything
+    // that was drawn, which is why icons and the model landed away from where they were placed.
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
     const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
     // Capped at 2 -- uncapped, a phone reporting devicePixelRatio 3
     // rendered the WebGL buffer at 3x for no real visual gain, just extra
     // GPU fill-rate cost every frame competing with mind-ar's own
     // per-frame tracking work on the same device. 2 is the standard
     // "diminishing returns past here" cap.
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(1);
     renderer.setSize(canvas.width, canvas.height, false);
 
     const scene = new THREE.Scene();
     scene.add(new THREE.AmbientLight(0xffffff, 1));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.4); // shading for the 3D model (flat image/video planes ignore it)
+    keyLight.position.set(0.5, 1, 1);
+    scene.add(keyLight);
     const camera = new THREE.PerspectiveCamera();
     camera.matrixAutoUpdate = false;
 
@@ -242,6 +341,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
     // them by this (set once markerWidth is known, below) at the point
     // they're actually compared against a real position delta.
     let markerScale = 1;
+    let activeIdx = 0; // which of the tracked cards is currently on screen (index into cardsData)
     const clock = new THREE.Clock();
 
     // ---- Pose smoothing --------------------------------------------------
@@ -288,6 +388,9 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
     let smoothedPos = null; // THREE.Vector3 | null -- null means "no confirmed pose yet"
     let smoothedQuat = null;
     let smoothedScale = null;
+    let dispPos = null; // the pose actually drawn, gliding toward smoothedPos every frame
+    let dispQuat = null;
+    let dispScale = null;
     let lastSeenAt = 0;
     let consecutiveRejects = 0;
     const rawMatrix = new THREE.Matrix4();
@@ -317,6 +420,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
         if (data.type !== 'updateMatrix') return;
         const { worldMatrix } = data;
         if (worldMatrix === null) return; // no detection this update -- coast/expire is handled in renderLoop below, don't touch the smoothed pose
+        if (data.targetIndex !== activeIdx && cardsData[data.targetIndex]) switchTo(data.targetIndex); // a different card came into view
         rawMatrix.fromArray(worldMatrix).multiply(postMatrix);
         rawMatrix.decompose(rawPos, rawQuat, rawScale);
 
@@ -352,20 +456,37 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
           smoothedQuat = rawQuat.clone();
           smoothedScale = rawScale.clone();
         }
-        anchorGroup.matrix.compose(smoothedPos, smoothedQuat, smoothedScale);
+        // The tracker reports ~30 times a second. The pose it settles on is only a TARGET here; renderLoop glides the shown pose toward it
+        // every frame (60fps), which hides the small stepping that read as shaking.
         lastSeenAt = performance.now();
       },
     });
     controllerRef.current = controller;
 
     const { dimensions } = controller.addImageTargetsFromBuffer(buffer);
-    const [markerWidth, markerHeight] = dimensions[0];
-    postMatrix = buildPostMatrix(markerWidth, markerHeight);
-    markerScale = markerWidth;
+    postMatrix = buildPostMatrix(dimensions[0][0], dimensions[0][1]);
+    markerScale = dimensions[0][0];
 
     camera.projectionMatrix.fromArray(controller.getProjectionMatrix());
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 
+    // Builds everything that sits on the card (3D model, ad video, tiles) from ONE card's own profile + saved layout. Called for the first
+    // card at start and again whenever the scan recognises a different card.
+    let contentToken = 0;
+    const buildContent = (idx) => {
+      const token = ++contentToken;
+      const { profile, layout } = cardsData[idx];
+      const [markerWidth, markerHeight] = dimensions[idx];
+      modelGroup.clear();
+      videoGroup.clear();
+      tilesRef.current.forEach(({ group }) => anchorGroup.remove(group));
+      mixerRef.current?.stopAllAction();
+      mixerRef.current = null;
+      if (arContentVideoRef.current) {
+        arContentVideoRef.current.pause();
+        arContentVideoRef.current.src = '';
+        arContentVideoRef.current = null;
+      }
     const [mlx, mly, mlz] = layoutPctToLocal(layout.model || { x: 50, y: 50 }, markerWidth, markerHeight);
     modelGroup.position.set(mlx, mly, mlz);
     const [vlx, vly, vlz] = layoutPctToLocal(layout.video || { x: 50, y: -42 }, markerWidth, markerHeight);
@@ -387,6 +508,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
         new THREE.TextureLoader().load(
           profile.arModelUrl,
           (tex) => {
+            if (token !== contentToken) return;
             const aspect = tex.image.width / tex.image.height;
             const mesh = new THREE.Mesh(
               new THREE.PlaneGeometry(MODEL_BASE_W, MODEL_BASE_W / aspect),
@@ -400,6 +522,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
         );
       } else {
         const onModelLoaded = (scene, animations) => {
+          if (token !== contentToken) return;
           const box = new THREE.Box3().setFromObject(scene);
           const size = new THREE.Vector3();
           box.getSize(size);
@@ -434,6 +557,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
     const VIDEO_BASE_H = VIDEO_BASE_W / cardAspectFor(profile.cardShape); // shaped like the client's actual purchased card, not always landscape
     if (resolvedBannerUrl) {
       const addPlane = (texture) => {
+      if (token !== contentToken) return;
         const geometry = new THREE.PlaneGeometry(VIDEO_BASE_W, VIDEO_BASE_H);
         const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide });
         const mesh = new THREE.Mesh(geometry, material);
@@ -451,7 +575,10 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
         arContentVideoRef.current = v;
         v.play()
           .then(() => addPlane(new THREE.VideoTexture(v)))
-          .catch((err) => setModelError(`Could not play the AR video: ${err.message}`));
+          .catch((err) => {
+            if (token !== contentToken) return; // replaced by another card's content meanwhile -- not a real failure
+            setModelError(`Could not play the AR video: ${err.message}`);
+          });
       } else {
         new THREE.TextureLoader().load(resolvedBannerUrl, addPlane, undefined, (err) =>
           setModelError(`Could not load the AR banner image: ${err.message || err}`)
@@ -468,10 +595,54 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
       local: new THREE.Vector3(...layoutPctToLocal(p.pos, markerWidth, markerHeight)),
     }));
 
+    // One 3D tile per button this client actually has a value for (same rule as the tap targets below).
+    tilesRef.current = [];
+    pillDefs.forEach((p) => {
+      let key = p.id;
+      let label;
+      let color;
+      if (p.id.startsWith('custom:')) {
+        key = p.id.slice('custom:'.length);
+        const def = arComponents.find((c) => c.key === key);
+        if (!def || !arLinkValue(profile, key)) return;
+        label = def.label || key;
+        color = '#22d3ee';
+      } else {
+        const el = ELEMENTS.find((e) => e.key === p.id);
+        if (!el) return;
+        const has = p.id === 'social' ? socialLinks.length > 0 : p.id === 'contact' ? Boolean(contactRows[0]?.href) : Boolean(linkFor[p.id]);
+        if (!has) return;
+        label = el.label;
+        color = el.color;
+      }
+      const tile = makeTile(label, color, iconsRef.current?.[key] || null);
+      const [tx, ty, tz] = layoutPctToLocal(p.pos, markerWidth, markerHeight);
+      tile.position.set(tx, ty, tz + 0.03);
+      tile.scale.setScalar(p.pos.scale ?? 1);
+      anchorGroup.add(tile);
+      tilesRef.current.push({ key, group: tile });
+    });
+
+    };
+    const switchTo = (idx) => {
+      activeIdx = idx;
+      postMatrix = buildPostMatrix(dimensions[idx][0], dimensions[idx][1]);
+      markerScale = dimensions[idx][0];
+      smoothedPos = null; smoothedQuat = null; smoothedScale = null;
+      dispPos = null; dispQuat = null; dispScale = null;
+      consecutiveRejects = 0;
+      buildContent(idx);
+      setProfile(cardsData[idx].profile);
+      setLayout(cardsData[idx].layout);
+    };
+    buildContent(0);
+
     controller.dummyRun(video);
     controller.processVideo(video);
 
     const ndcHelper = new THREE.Vector3();
+    const worldHelper = new THREE.Vector3();
+    const centerHelper = new THREE.Vector3();
     function renderLoop() {
       // Coast through brief tracking dropouts (a frame or two of noise/
       // occlusion) instead of hiding content the instant one update comes
@@ -479,6 +650,17 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
       // timer, just driven from the render loop's real clock instead of a
       // separate setInterval, since this loop already runs continuously.
       const tracked = Boolean(smoothedPos) && performance.now() - lastSeenAt <= COAST_MS;
+      if (smoothedPos) {
+        if (!dispPos) {
+          // First lock (or the first after a real loss): show the pose at once rather than sliding in from nowhere.
+          dispPos = smoothedPos.clone(); dispQuat = smoothedQuat.clone(); dispScale = smoothedScale.clone();
+        } else {
+          const gap = dispPos.distanceTo(smoothedPos) / (markerScale || 1);
+          const a = Math.min(0.85, 0.25 + gap * 4); // small gaps glide gently, big moves are followed quickly
+          dispPos.lerp(smoothedPos, a); dispQuat.slerp(smoothedQuat, a); dispScale.lerp(smoothedScale, a);
+        }
+        anchorGroup.matrix.compose(dispPos, dispQuat, dispScale);
+      }
       if (tracked !== anchorGroup.visible) {
         anchorGroup.visible = tracked;
         setVisible(tracked);
@@ -490,6 +672,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
         smoothedPos = null;
         smoothedQuat = null;
         smoothedScale = null;
+        dispPos = null; dispQuat = null; dispScale = null;
         consecutiveRejects = 0;
       }
 
@@ -498,13 +681,23 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
       if (anchorGroup.visible && pillLayoutRef.current.length) {
         const cw = window.innerWidth;
         const ch = window.innerHeight;
+        // NDC covers the whole camera frame; the screen shows it cropped (object-fit: cover), so map through the same crop.
+        const vw = canvas.width || cw;
+        const vh = canvas.height || ch;
+        const cover = Math.max(cw / vw, ch / vh);
+        centerHelper.set(0, 0, 0).applyMatrix4(anchorGroup.matrix);
+        const centerDist = centerHelper.length();
         const project = (v) => {
-          ndcHelper.copy(v).applyMatrix4(anchorGroup.matrix).project(camera);
-          return { x: ((ndcHelper.x + 1) / 2) * cw, y: ((1 - ndcHelper.y) / 2) * ch, z: ndcHelper.z };
+          worldHelper.copy(v).applyMatrix4(anchorGroup.matrix);
+          const depthScale = Math.max(0.4, Math.min(2.5, centerDist / (worldHelper.length() || 1))); // nearer = bigger, like a real 3D object
+          ndcHelper.copy(worldHelper).project(camera);
+          const px = ((ndcHelper.x + 1) / 2) * vw;
+          const py = ((1 - ndcHelper.y) / 2) * vh;
+          return { x: cw / 2 + (px - vw / 2) * cover, y: ch / 2 + (py - vh / 2) * cover, z: ndcHelper.z, depthScale };
         };
         const next = pillLayoutRef.current.map(({ id, local }) => {
           const p = project(local);
-          return { id, x: p.x, y: p.y, visible: p.z <= 1 };
+          return { id, x: p.x, y: p.y, visible: p.z <= 1, depth: p.depthScale };
         });
         setPillScreens(next);
       }
@@ -543,7 +736,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
       <video ref={videoRef} muted playsInline style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
       <canvas
         ref={canvasRef}
-        style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', transition: 'opacity 150ms', opacity: visible ? 1 : 0 }}
+        style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none', transition: 'opacity 150ms', opacity: visible ? 1 : 0 }}
       />
 
       {loadError && (
@@ -586,7 +779,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
         pillScreens.map((s) => {
           if (!s.visible) return null;
           const pillPos = s.id.startsWith('custom:') ? layout.customElements?.[s.id.slice('custom:'.length)] : layout[s.id];
-          const style = { position: 'fixed', left: 0, top: 0, transform: `translate3d(${s.x}px, ${s.y}px, 0) translate(-50%, -50%) scale(${pillPos?.scale ?? 1})`, willChange: 'transform' };
+          const style = { position: 'fixed', left: 0, top: 0, transform: `translate3d(${s.x}px, ${s.y}px, 0) translate(-50%, -50%) scale(${(pillPos?.scale ?? 1) * (s.depth ?? 1)})`, willChange: 'transform' };
           if (s.id.startsWith('custom:')) {
             const key = s.id.slice('custom:'.length);
             const def = arComponents.find((c) => c.key === key);
@@ -596,7 +789,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
             // show a dead pill for it.
             if (!href) return null;
             const el = { label: def.label || key, color: '#22d3ee' };
-            const content = pillContent(el, icons?.[key], 'custom', href);
+            const content = <div style={{ opacity: 0 }}>{pillContent(el, icons?.[key], 'custom', href)}</div>; // the 3D tile is what you see; this is its tap target
             return (
               <div key={s.id} style={style}>
                 {href ? (
@@ -618,7 +811,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
           // Nothing filled in for this built-in slot -- skip the dead
           // pill entirely (same rule as the custom: branch above).
           if (isSocial ? !socialLinks.length : !href) return null;
-          const content = pillContent(el, iconUrl);
+          const content = <div style={{ opacity: 0 }}>{pillContent(el, iconUrl)}</div>; // the 3D tile is what you see; this is its tap target
 
           return (
             <div key={s.id} style={style}>

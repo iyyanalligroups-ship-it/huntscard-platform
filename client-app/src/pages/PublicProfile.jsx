@@ -14,6 +14,16 @@ class ArEngineErrorBoundary extends Component {
   static getDerivedStateFromError(error) {
     return { error };
   }
+  // The whole-card engine is the default; if it cannot start on this phone, drop back to the QR-corner engine automatically.
+  componentDidCatch() {
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('engine') !== 'qr') {
+        url.searchParams.set('engine', 'qr');
+        window.location.replace(url.toString());
+      }
+    } catch { /* the message below stays */ }
+  }
   render() {
     if (this.state.error) {
       return (
@@ -302,7 +312,9 @@ export default function PublicProfile() {
 
   const toastTimeoutRef = useRef(null);
   const isArMode = searchParams.get('ar') === '1';
-  const useMindAR = isArMode && searchParams.get('engine') === 'mindar';
+  // Whole-card tracking is the default AR engine now (steadier and far more accurate for icons placed away from the QR);
+  // ?engine=qr opens the older QR-corner engine instead.
+  const useMindAR = isArMode && searchParams.get('engine') !== 'qr';
   const cardNumber = searchParams.get('card') || undefined;
   const [arChoice, setArChoice] = useState(null);
 

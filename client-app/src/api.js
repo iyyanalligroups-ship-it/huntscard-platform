@@ -274,8 +274,8 @@ export const api = {
   // included ?card=N (see models/Card.js), so this specific card can be
   // individually paused; absent for cards encoded before that existed.
   // src (optional): how the page was reached -- 'nfc' | 'qr' | 'link' -- for the dashboard's tap breakdown (backend utils/tapSource.js).
-  getPublicProfile: (clientId, cardNumber, src) => {
-    const q = [cardNumber ? `card=${encodeURIComponent(cardNumber)}` : '', src ? `src=${encodeURIComponent(src)}` : ''].filter(Boolean).join('&');
+  getPublicProfile: (clientId, cardNumber, src, quiet) => {
+    const q = [cardNumber ? `card=${encodeURIComponent(cardNumber)}` : '', src ? `src=${encodeURIComponent(src)}` : '', quiet ? 'quiet=1' : ''].filter(Boolean).join('&');
     return request(`/api/public/profile/${clientId}${q ? `?${q}` : ''}`, { auth: false }).then(cleanProfileLinks);
   },
   // The client's saved AR element positions -- unauthenticated, feeds
@@ -283,6 +283,7 @@ export const api = {
   // getMyArLayout feeds the dashboard editor.
   getPublicArLayout: (clientId, cardNumber) =>
     request(`/api/public/ar-layout/${clientId}${cardNumber ? `?card=${cardNumber}` : ''}`, { auth: false }),
+  getPublicArCards: (clientId) => request(`/api/public/ar-cards/${clientId}`, { auth: false }),
   getPublicArIcons: () => request('/api/public/ar-icons', { auth: false }),
   // Admin-uploaded Magic Art packs (see backend/models/MagicArt.js) --
   // resolves an array, one entry per complete (image+video) pack. Shown

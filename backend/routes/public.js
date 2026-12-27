@@ -359,7 +359,7 @@ router.post('/contact', publicWriteLimiter, async (req, res) => {
 router.get('/profile/:clientId', async (req, res) => {
   const client = await Client.findOneAndUpdate(
     { clientId: req.params.clientId },
-    { $inc: tapIncrement(req.query) }, // tap analytics: the total plus how it was opened (card tap / QR / link) -- kept even while paused, harmless
+    req.query.quiet === '1' ? {} : { $inc: tapIncrement(req.query) }, // ?quiet=1: a background read (AR multi-card scan) that is not a real visit -- tap analytics: the total plus how it was opened (card tap / QR / link) -- kept even while paused, harmless
     { new: true }
   ).select(
     'fullName jobTitle designation headline bio highlights addressMode addressLine1 addressLine2 addressCountry addressState addressCity addressPincode googleMapsUrl photoUrl bannerUrl arVideoUrl arBannerUrl arBannerType arModelUrl arModelType phone whatsapp publicEmail publicEmailVerified instagramUrl twitterUrl portfolioUrl huntsworldUrl customAttributes cardType cardVariantId clientId cardActive withdrawalRequestedAt customDesignFrontUrl customDesignBackUrl'
@@ -370,7 +370,7 @@ router.get('/profile/:clientId', async (req, res) => {
   }
 
   // History row for the dashboard's "Tap history" page. Never blocks or fails the page.
-  TapLog.create(tapLogEntry(client.clientId, req.query, req.get('user-agent'))).catch(() => {});
+  if (req.query.quiet !== '1') TapLog.create(tapLogEntry(client.clientId, req.query, req.get('user-agent'))).catch(() => {});
 
   // Blocked (any reason -- see cardBlockReason's own comment) -- a
   // distinct signal, not a 404, since the card genuinely exists and
@@ -588,6 +588,26 @@ router.get('/ar-targets', async (req, res) => {
     .select('clientId fullName jobTitle designation photoUrl');
 
   res.json(clients);
+});
+
+// GET /api/public/ar-cards/:clientId -- the card numbers of this client's cards that have AR and are not blocked. The whole-card AR scan
+// tracks all of them at once so it can tell which card is in front of the camera (and use that card's own layout).
+router.get('/ar-cards/:clientId', async (req, res) => {
+  try {
+    const client = await Client.findOne({ clientId: req.params.clientId }).select('clientId cardActive withdrawalRequestedAt');
+    if (!client) return res.json([]);
+    const cards = await Card.find({ clientId: client.clientId }).sort({ cardNumber: 1 }).limit(8).select('cardNumber cardType cardVariantId');
+    const out = [];
+    for (const card of cards) {
+      if (await cardBlockReason(client, card.cardNumber)) continue;
+      const resolved = await resolveCardVariant(card);
+      if (resolved.arEnabled) out.push(card.cardNumber);
+    }
+    res.set('Cache-Control', 'no-store');
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // GET /api/public/ar-layout/:clientId -- read-only, no auth. Feeds
