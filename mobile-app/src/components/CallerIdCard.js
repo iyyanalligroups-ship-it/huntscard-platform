@@ -77,7 +77,7 @@ export default function CallerIdCard() {
     <View style={styles.block}>
       <View style={styles.row}><Text style={styles.name}>Identify callers on this phone</Text>{device?.supported ? <Pill tone={deviceOn ? 'cyan' : 'dim'}>{deviceOn ? 'On' : 'Off'}</Pill> : null}</View>
       {device && !device.supported ? <Text style={styles.dim}>This needs the HuntsTAG Android app on Android 10 or newer.</Text> : <>
-        <Text style={styles.dim}>Shows the caller's name when a HuntsTAG member who chose to show their name calls you, even if you have them saved. Incoming numbers are sent to HuntsTAG for the check and are not stored. Needs notification permission.</Text>
+        <Text style={styles.dim}>Shows the caller's name when a HuntsTAG member who chose to show their name calls you, even if you have them saved. Incoming numbers are sent to HuntsTAG for the check and are not stored. Needs notification permission, and contacts permission so people you saved are identified too.</Text>
         {device?.roleHeld && !device.configured ? <Text style={styles.dim}>Reconnecting… open this screen again in a moment.</Text> : null}
         {deviceOn
           ? <>

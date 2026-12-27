@@ -24,6 +24,9 @@ export async function enableCallerIdOnDevice() {
   if (Platform.Version >= 33) {
     await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS').catch(() => {});
   }
+  // Android hands the screening app only numbers that are NOT in the phone's contacts, unless the app may read contacts. Asked for here so
+  // a caller who is also saved in your contacts still gets identified. Declining it still works for everyone not saved.
+  await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_CONTACTS).catch(() => {});
   const after = await CallerId.getStatus();
   if (!after.notifications) return { ok: false, reason: 'Allow notifications for HuntsTAG so the caller name can be shown.' };
   const held = await CallerId.requestRole();
