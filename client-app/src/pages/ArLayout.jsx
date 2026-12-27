@@ -6,6 +6,7 @@ import StepValueInput from '../components/StepValueInput.jsx';
 import ArModelPreview from '../components/ArModelPreview.jsx';
 import { clampHeight } from '../lib/arProjection.js';
 import { visibleArIcons } from '../lib/arIcons.js';
+import { arLinkValue } from '../lib/arLink.js';
 
 /**
  * Lets a client visually position where each element appears in their
@@ -224,7 +225,9 @@ export default function ArLayout() {
       // reads from.
       const customElements = {};
       for (const c of arComponents) {
+        // A new icon the client never touched still gets saved (at the middle, where the editor shows it), so it is in the scan too.
         if (layout[c.key]) customElements[c.key] = layout[c.key];
+        else if (arLinkValue(profile, c.key)) customElements[c.key] = { x: 50, y: 50, z: 0, scale: 1 };
       }
       const updated = await api.saveMyArLayout(
         {

@@ -594,7 +594,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
 
     const pillDefs = [
       ...ELEMENTS.map((el) => ({ id: el.key, pos: layout[el.key] })),
-      ...arComponents.map((c) => ({ id: `custom:${c.key}`, pos: layout.customElements?.[c.key] })),
+      ...arComponents.map((c) => ({ id: `custom:${c.key}`, pos: layout.customElements?.[c.key] || { x: 50, y: 50, z: 0, scale: 1 } })), // a new icon nobody has moved yet sits where the editor shows it: the middle
     ].filter((p) => p.pos);
     pillLayoutRef.current = pillDefs.map((p) => ({
       id: p.id,
@@ -831,7 +831,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
       {visible &&
         pillScreens.map((s) => {
           if (!s.visible) return null;
-          const pillPos = s.id.startsWith('custom:') ? layout.customElements?.[s.id.slice('custom:'.length)] : layout[s.id];
+          const pillPos = s.id.startsWith('custom:') ? layout.customElements?.[s.id.slice('custom:'.length)] || { scale: 1 } : layout[s.id];
           const style = { position: 'fixed', left: 0, top: 0, transform: `translate3d(${s.x}px, ${s.y}px, 0) translate(-50%, -50%) scale(${(pillPos?.scale ?? 1) * (s.depth ?? 1)})`, willChange: 'transform' };
           if (s.id.startsWith('custom:')) {
             const key = s.id.slice('custom:'.length);

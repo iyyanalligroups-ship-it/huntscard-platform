@@ -110,7 +110,10 @@ export default function ArLayoutScreen({ navigation }) {
     try {
       const { qr, video, contact, portfolio, social, huntsworld, model, modelRotationX, modelRotationY, modelRotationZ, modelScale, videoRotationX, videoRotationY, videoRotationZ, videoScaleX, videoScaleY } = layout;
       const customElements = {};
-      for (const c of arComponents) if (layout[c.key]) customElements[c.key] = layout[c.key];
+      for (const c of arComponents) {
+        if (layout[c.key]) customElements[c.key] = layout[c.key];
+        else if (arLinkValue(profile, c.key)) customElements[c.key] = { x: 50, y: 120, z: 0, scale: 1 }; // a new icon nobody moved still gets saved where its handle sits here (below the card), so the scan has it
+      }
       const updated = await api.saveMyArLayout({ qr, video, contact, portfolio, social, huntsworld, model, modelRotationX, modelRotationY, modelRotationZ, modelScale, videoRotationX, videoRotationY, videoRotationZ, videoScaleX, videoScaleY, customElements }, selected);
       setLayout({ ...updated, ...(updated.customElements || {}) });
       if (qr) api.saveMyMagicCardQrPosition(qr.x, qr.y, selected).catch(() => {});
