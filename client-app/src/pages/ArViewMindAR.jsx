@@ -148,11 +148,13 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
   const rafRef = useRef(null);
   const streamRef = useRef(null);
   const arContentVideoRef = useRef(null);
+  const modelScreenRef = useRef(null);
   const pillLayoutRef = useRef([]);
   const iconsRef = useRef({});
   const tilesRef = useRef([]); // [{ key, group }] -- the 3D tiles, repainted when the icon images arrive
   const mixerRef = useRef(null); // AnimationMixer for the loaded model, if it has any clips
   const startedRef = useRef(false); // guards against double-start under StrictMode
+  const gestureCleanupRef = useRef(null); // removes the drag-to-rotate listeners
 
   useEffect(() => {
     Promise.all([api.getPublicProfile(clientId, cardNumber), api.getPublicArLayout(clientId, cardNumber)])
@@ -183,6 +185,8 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
 
   function cleanup() {
     cancelAnimationFrame(rafRef.current);
+    gestureCleanupRef.current?.();
+    gestureCleanupRef.current = null;
     mixerRef.current?.stopAllAction();
     mixerRef.current = null;
     controllerRef.current?.stopProcessVideo();
@@ -478,6 +482,8 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
       const { profile, layout } = cardsData[idx];
       const [markerWidth, markerHeight] = dimensions[idx];
       modelGroup.clear();
+      modelGroup.rotation.set(0, 0, 0); // drop the previous card's hand-turned view
+      modelGroup.scale.set(1, 1, 1);
       videoGroup.clear();
       tilesRef.current.forEach(({ group }) => anchorGroup.remove(group));
       mixerRef.current?.stopAllAction();
@@ -637,6 +643,50 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
     };
     buildContent(0);
 
+    // ---- Touch / mouse interaction with the 3D model ----
+    // Drag on (or near) the model to turn it, pinch with two fingers to resize it. Taps on the icon tiles are left alone, and so is
+    // everything that is not near the model, so the camera view is not hijacked.
+    const modelScreen = { x: -9999, y: -9999 };
+    modelScreenRef.current = modelScreen;
+    const pts = new Map();
+    const host = containerRef.current;
+    const onDown = (e) => {
+      if (e.target.closest?.('a,button')) return;
+      if (!anchorGroup.visible) return;
+      if (pts.size === 0 && Math.hypot(e.clientX - modelScreen.x, e.clientY - modelScreen.y) > 120) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      host.setPointerCapture?.(e.pointerId);
+    };
+    const onMove = (e) => {
+      const p = pts.get(e.pointerId);
+      if (!p) return;
+      if (pts.size === 1) {
+        modelGroup.rotation.y += (e.clientX - p.x) * 0.012;
+        modelGroup.rotation.x += (e.clientY - p.y) * 0.012;
+      } else if (pts.size === 2) {
+        const other = [...pts.entries()].find(([id]) => id !== e.pointerId)?.[1];
+        if (other) {
+          const before = Math.hypot(p.x - other.x, p.y - other.y) || 1;
+          const after = Math.hypot(e.clientX - other.x, e.clientY - other.y) || 1;
+          const next = Math.min(4, Math.max(0.3, modelGroup.scale.x * (after / before)));
+          modelGroup.scale.setScalar(next);
+        }
+      }
+      p.x = e.clientX;
+      p.y = e.clientY;
+    };
+    const onUp = (e) => { pts.delete(e.pointerId); };
+    host.addEventListener('pointerdown', onDown);
+    host.addEventListener('pointermove', onMove);
+    host.addEventListener('pointerup', onUp);
+    host.addEventListener('pointercancel', onUp);
+    gestureCleanupRef.current = () => {
+      host.removeEventListener('pointerdown', onDown);
+      host.removeEventListener('pointermove', onMove);
+      host.removeEventListener('pointerup', onUp);
+      host.removeEventListener('pointercancel', onUp);
+    };
+
     controller.dummyRun(video);
     controller.processVideo(video);
 
@@ -678,7 +728,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
 
       mixerRef.current?.update(clock.getDelta());
       renderer.render(scene, camera);
-      if (anchorGroup.visible && pillLayoutRef.current.length) {
+      if (anchorGroup.visible) {
         const cw = window.innerWidth;
         const ch = window.innerHeight;
         // NDC covers the whole camera frame; the screen shows it cropped (object-fit: cover), so map through the same crop.
@@ -700,6 +750,9 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
           return { id, x: p.x, y: p.y, visible: p.z <= 1, depth: p.depthScale };
         });
         setPillScreens(next);
+        const m = project(modelGroup.position);
+        modelScreen.x = m.x;
+        modelScreen.y = m.y;
       }
       rafRef.current = requestAnimationFrame(renderLoop);
     }
@@ -731,7 +784,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
   }
 
   return (
-    <div ref={containerRef} style={{ position: 'fixed', inset: 0, background: '#000', overflow: 'hidden' }}>
+    <div ref={containerRef} style={{ position: 'fixed', inset: 0, background: '#000', overflow: 'hidden', touchAction: 'none' }}>
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
       <video ref={videoRef} muted playsInline style={{ position: 'fixed', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
       <canvas
@@ -842,6 +895,12 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
             </div>
           );
         })}
+
+      {visible && profile?.arModelUrl && (
+        <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', background: 'rgba(0,0,0,0.55)', color: '#fff', padding: '6px 14px', borderRadius: 999, fontSize: 12, zIndex: 10, pointerEvents: 'none' }}>
+          Drag the 3D model to turn it · pinch to resize
+        </div>
+      )}
 
       <Link
         to={`/c/${clientId}`}
