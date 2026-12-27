@@ -874,6 +874,12 @@ async function serializeMyMagicCard(doc, card) {
     videoCrop: effectiveVideoCrop,
     adVideoUrl: doc.adVideoUrl || null,
     adEnabled: Boolean(doc.adEnabled),
+    adLayout: adLayoutOf(doc),
+    // The AR Layout 3D model, which a Magic Business Card can show too (placed below). Not a model uploaded to this card.
+    // This card's own 3D model (uploaded here, not the AR Layout one) -- own upload, else its plan variant's shared model.
+    arModel: (doc.modelUrl || resolved?.modelUrl) ? { url: doc.modelUrl || resolved.modelUrl, type: (doc.modelUrl ? doc.modelType : resolved?.modelType) || 'glb' } : null,
+    modelEnabled: Boolean(doc.magicModelEnabled),
+    modelLayout: magicModelLayoutOf(doc),
     active: Boolean(doc.active),
     qrPosition: { x: doc.qrX ?? 82, y: doc.qrY ?? 82 },
     componentPositions,
@@ -949,6 +955,15 @@ router.post('/magic-card/qr-position', requireAuth, async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+// The advertisement video's saved placement, with the built-in default filling anything not set yet.
+function magicModelLayoutOf(doc) {
+  return { x: doc.mmX ?? 50, y: doc.mmY ?? 50, z: doc.mmZ ?? 20, scale: doc.mmScale ?? 1, rotX: doc.mmRotX ?? 0, rotY: doc.mmRotY ?? 0, rotZ: doc.mmRotZ ?? 0 };
+}
+
+function adLayoutOf(doc) {
+  return { x: doc.adX ?? 102, y: doc.adY ?? 0, width: doc.adWidth ?? 90, height: doc.adHeight ?? null, rotation: doc.adRotation ?? 0 };
+}
 
 const MAGIC_CARD_BUILTIN_COMPONENT_KEYS = ['contact', 'portfolio', 'social', 'huntsworld'];
 // POST /api/profile/magic-card/component-position -- where the client
@@ -1155,6 +1170,84 @@ router.delete('/magic-card/ad-video', requireAuth, async (req, res) => {
   }
 });
 
+// POST /api/profile/magic-card/ad-layout -- where/how big/how turned the advertisement video is. { reset: true } restores the default.
+router.post('/magic-card/ad-layout', requireAuth, async (req, res) => {
+  try {
+    const loaded = await loadMyCard(req, res);
+    if (!loaded) return;
+    const doc = await findOrCreateMyMagicCard(req.user.clientId, loaded.cardNumber);
+    const b = req.body || {};
+    if (b.reset) {
+      doc.adX = doc.adY = doc.adWidth = doc.adHeight = doc.adRotation = null;
+    } else {
+      const num = (v, lo, hi, name, nullable) => {
+        if (v === null || v === undefined) { if (nullable) return null; throw new Error(name + ' is required'); }
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi) throw new Error(name + ' must be a number between ' + lo + ' and ' + hi);
+        return v;
+      };
+      try {
+        doc.adX = num(b.x, -150, 300, 'x');
+        doc.adY = num(b.y, -150, 300, 'y');
+        doc.adWidth = num(b.width, 10, 300, 'width');
+        doc.adHeight = num(b.height, 5, 300, 'height', true);
+        doc.adRotation = num(b.rotation ?? 0, -180, 180, 'rotation');
+      } catch (e) { return res.status(400).json({ error: e.message }); }
+    }
+    await doc.save();
+    res.json(await serializeMyMagicCard(doc, loaded.card));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/magic-card/model-layout', requireAuth, async (req, res) => {
+  try {
+    const loaded = await loadMyCard(req, res);
+    if (!loaded) return;
+    const doc = await findOrCreateMyMagicCard(req.user.clientId, loaded.cardNumber);
+    const b = req.body || {};
+    if (b.reset) {
+      doc.mmX = doc.mmY = doc.mmZ = doc.mmScale = doc.mmRotX = doc.mmRotY = doc.mmRotZ = null;
+    } else {
+      const num = (v, lo, hi, name) => {
+        if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi) throw new Error(name + ' must be a number between ' + lo + ' and ' + hi);
+        return v;
+      };
+      try {
+        doc.mmX = num(b.x, -150, 300, 'x');
+        doc.mmY = num(b.y, -150, 300, 'y');
+        doc.mmZ = num(b.z ?? 20, 0, 100, 'height');
+        doc.mmScale = num(b.scale ?? 1, 0.2, 4, 'size');
+        doc.mmRotX = num(b.rotX ?? 0, -180, 180, 'tilt');
+        doc.mmRotY = num(b.rotY ?? 0, -180, 180, 'turn');
+        doc.mmRotZ = num(b.rotZ ?? 0, -180, 180, 'roll');
+      } catch (e) { return res.status(400).json({ error: e.message }); }
+    }
+    await doc.save();
+    res.json(await serializeMyMagicCard(doc, loaded.card));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/magic-card/model-enabled', requireAuth, async (req, res) => {
+  try {
+    const loaded = await loadMyCard(req, res);
+    if (!loaded) return;
+    const doc = await findOrCreateMyMagicCard(req.user.clientId, loaded.cardNumber);
+    const enabled = req.body?.enabled === true || req.body?.enabled === 'true';
+    if (enabled && !doc.modelUrl) {
+      const resolved = loaded.card ? await resolveCardVariant(loaded.card) : null;
+      if (!resolved?.modelUrl) return res.status(400).json({ error: 'Upload a 3D model for this card first.' });
+    }
+    doc.magicModelEnabled = enabled;
+    await doc.save();
+    res.json(await serializeMyMagicCard(doc, loaded.card));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.post('/magic-card/ad-enabled', requireAuth, async (req, res) => {
   try {
     const loaded = await loadMyCard(req, res);
@@ -1203,6 +1296,7 @@ router.post('/magic-card/model', requireAuth, uploadGuard(magicCardModelUpload.s
     const previousUrl = doc.modelUrl;
     doc.modelUrl = `${process.env.BACKEND_URL}/uploads/magic-cards/${req.file.filename}`;
     doc.modelType = path.extname(req.file.originalname).toLowerCase() === '.fbx' ? 'fbx' : 'glb';
+    doc.magicModelEnabled = true; // uploading one means it should show; it can be switched off
     await doc.save();
     if (previousUrl) fs.unlink(path.join(MAGIC_CARDS_DIR, path.basename(previousUrl)), () => {});
     res.json(await serializeMyMagicCard(doc, loaded.card));

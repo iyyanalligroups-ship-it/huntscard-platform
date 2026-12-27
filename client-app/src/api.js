@@ -384,6 +384,12 @@ export const api = {
   },
   removeMyMagicCardAdVideo: (cardNumber) =>
     request(`/api/profile/magic-card/ad-video${cardNumber ? `?card=${cardNumber}` : ''}`, { method: 'DELETE' }),
+  saveMyMagicCardAdLayout: (layout, cardNumber) =>
+    request('/api/profile/magic-card/ad-layout', { method: 'POST', body: { ...layout, cardNumber } }),
+  saveMyMagicCardModelLayout: (layout, cardNumber) =>
+    request('/api/profile/magic-card/model-layout', { method: 'POST', body: { ...layout, cardNumber } }),
+  setMyMagicCardModelEnabled: (enabled, cardNumber) =>
+    request('/api/profile/magic-card/model-enabled', { method: 'POST', body: { enabled, cardNumber } }),
   setMyMagicCardAdEnabled: (enabled, cardNumber) =>
     request('/api/profile/magic-card/ad-enabled', { method: 'POST', body: { enabled, cardNumber } }),
   removeMyMagicCardVideo: (cardNumber) =>

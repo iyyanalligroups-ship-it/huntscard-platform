@@ -382,6 +382,10 @@ export default function ArLayout() {
   // one shared checkout design.
   const previewProfile = {
     ...profile,
+    // The AR video / photo panel is hidden on this page: no video in either preview, no video handle, no video controls.
+    arBannerUrl: null,
+    arBannerType: null,
+    arVideoUrl: null,
     cardShape: selectedCard.shape,
     cardDesignUrl: selectedCard.cardDesignUrl,
     cardQrSide: selectedCard.qrSide,
@@ -413,7 +417,7 @@ export default function ArLayout() {
   };
 
 
-  const hasVideoContent = Boolean(profile?.arBannerUrl || profile?.arVideoUrl);
+  const hasVideoContent = false; // AR video / photo is hidden on this page (see previewProfile above)
   const hasModel = Boolean(profile?.arModelUrl);
 
   return (

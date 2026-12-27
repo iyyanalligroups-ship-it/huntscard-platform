@@ -4,7 +4,7 @@ import MagicThemePicker from '../components/MagicThemePicker.jsx';
 import { isIconTheme, pillClass, themeOf } from '../lib/magicThemes.js';
 import { PillFace, pillVars, socialPlatformKey } from '../lib/brandIcons.jsx';
 import { useEffect, useRef, useState } from 'react';
-import { Layers, Minus, Plus, RotateCw, Save } from 'lucide-react';
+import { Layers, Minus, Move, Plus, RotateCw, Save } from 'lucide-react';
 import { api, API_URL } from '../api.js';
 import CropBox from '../components/CropBox.jsx';
 import MagicHoverPreview from '../components/MagicHoverPreview.jsx';
@@ -331,6 +331,8 @@ export default function MagicBusinessCard() {
     e.currentTarget.setPointerCapture(e.pointerId);
     dragStartPoint.current = { x: e.clientX, y: e.clientY };
     setSelectedComponentKey(key);
+    setAdSelected(false);
+    setModelSelected(false);
     setDraggingComponentKey(key);
   }
   function handleComponentDragMove(e) {
@@ -343,14 +345,6 @@ export default function MagicBusinessCard() {
     const key = draggingComponentKey;
     dragStartPoint.current = null;
     setDraggingComponentKey(null);
-    // A plain click (not a drag): bring this icon's controls below into view and focus the first value box.
-    if (key && start && e && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 5) {
-      const card = document.getElementById(`mbc-ctrl-h-${key}`);
-      if (card) {
-        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        setTimeout(() => card.querySelector('input')?.focus({ preventScroll: true }), 350);
-      }
-    }
   }
   // Height (Z) -- how far the button floats off the card's own surface,
   // toward the viewer, same "-value+" button pattern the main AR Layout
@@ -573,6 +567,127 @@ export default function MagicBusinessCard() {
   const handleRemoveAdVideo = () => adAction(() => api.removeMyMagicCardAdVideo(selectedCardNumber));
   const handleToggleAd = () => adAction(() => api.setMyMagicCardAdEnabled(!card?.adEnabled, selectedCardNumber));
 
+  // ---- 3D model (the one from AR Layout) on this card: drag it in the preview, set height / size / turn / tilt / roll, then save ----
+  const MODEL_DEFAULT = { x: 50, y: 50, z: 20, scale: 1, rotX: 0, rotY: 0, rotZ: 0 };
+  const modelLayout = { ...MODEL_DEFAULT, ...(card?.modelLayout || {}) };
+  const [modelSelected, setModelSelected] = useState(false);
+  const [draggingModel, setDraggingModel] = useState(false);
+  const [modelSaveStatus, setModelSaveStatus] = useState('');
+  const modelGrab = useRef(null);
+  function setModelLayout(patch) {
+    setCard((prev) => ({ ...prev, modelLayout: { ...MODEL_DEFAULT, ...(prev?.modelLayout || {}), ...patch } }));
+    setModelSaveStatus('');
+  }
+  function modelPercentFromEvent(e) {
+    const rect = componentsBoxRef.current.getBoundingClientRect();
+    return {
+      x: COMPONENT_X_MIN + Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * COMPONENT_X_RANGE,
+      y: COMPONENT_Y_MIN + Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)) * COMPONENT_Y_RANGE,
+    };
+  }
+  function handleModelDragStart(e) {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const p = modelPercentFromEvent(e);
+    modelGrab.current = { dx: p.x - modelLayout.x, dy: p.y - modelLayout.y };
+    setDraggingModel(true);
+    setModelSelected(true);
+    setAdSelected(false);
+    setSelectedComponentKey(null);
+  }
+  function handleModelDragMove(e) {
+    if (!draggingModel || !modelGrab.current) return;
+    const p = modelPercentFromEvent(e);
+    setModelLayout({ x: Math.round(p.x - modelGrab.current.dx), y: Math.round(p.y - modelGrab.current.dy) });
+  }
+  function handleModelDragEnd() { modelGrab.current = null; setDraggingModel(false); }
+  const handleToggleModel = () => adAction(() => api.setMyMagicCardModelEnabled(!card?.modelEnabled, selectedCardNumber));
+  const saveModelLayout = () => adAction(async () => {
+    const updated = await api.saveMyMagicCardModelLayout({ x: modelLayout.x, y: modelLayout.y, z: modelLayout.z, scale: modelLayout.scale, rotX: modelLayout.rotX, rotY: modelLayout.rotY, rotZ: modelLayout.rotZ }, selectedCardNumber);
+    setModelSaveStatus('Saved');
+    return updated;
+  });
+  const resetModelLayout = () => adAction(async () => {
+    const updated = await api.saveMyMagicCardModelLayout({ reset: true }, selectedCardNumber);
+    setModelSaveStatus('Back to the default place');
+    return updated;
+  });
+  useEffect(() => {
+    if (!modelSelected) return undefined;
+    const close = (e) => { if (!e.target.closest || !e.target.closest('[data-ad-keep]')) setModelSelected(false); };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [modelSelected]);
+
+  // ---- Advertisement video placement: drag it in the preview, fine-tune with the boxes below, then save ----
+  const AD_DEFAULT = { x: 102, y: 0, width: 90, height: null, rotation: 0 };
+  const adLayout = { ...AD_DEFAULT, ...(card?.adLayout || {}) };
+  const [draggingAd, setDraggingAd] = useState(false);
+  const [adSelected, setAdSelected] = useState(false);
+  // Opening a panel brings it into view and puts the cursor in its first value box, so the controls are right where you look.
+  useEffect(() => {
+    if (!adSelected && !selectedComponentKey && !modelSelected) return undefined;
+    const t = setTimeout(() => {
+      const panel = document.getElementById('mbc-float-panel');
+      if (!panel) return;
+      panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      panel.querySelector('input')?.focus({ preventScroll: true });
+    }, 60);
+    return () => clearTimeout(t);
+  }, [adSelected, selectedComponentKey, modelSelected]);
+  useEffect(() => {
+    if (!selectedComponentKey) return undefined;
+    const close = (e) => { if (!e.target.closest || !e.target.closest('[data-ad-keep]')) setSelectedComponentKey(null); };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [selectedComponentKey]); // the advertisement video's controls show only while it is selected
+  useEffect(() => {
+    if (!adSelected) return undefined;
+    const close = (e) => { if (!e.target.closest || !e.target.closest('[data-ad-keep]')) setAdSelected(false); };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [adSelected]);
+  const [adNatural, setAdNatural] = useState(null); // the video's own height/width, to show a starting height
+  const [adSaveStatus, setAdSaveStatus] = useState('');
+  const adGrab = useRef(null); // pointer offset (in percent) from the video's top-left corner at the moment it was picked up
+  function setAdLayout(patch) {
+    setCard((prev) => ({ ...prev, adLayout: { ...AD_DEFAULT, ...(prev?.adLayout || {}), ...patch } }));
+    setAdSaveStatus('');
+  }
+  function adPercentFromEvent(e) {
+    const rect = componentsBoxRef.current.getBoundingClientRect();
+    return {
+      x: COMPONENT_X_MIN + Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * COMPONENT_X_RANGE,
+      y: COMPONENT_Y_MIN + Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)) * COMPONENT_Y_RANGE,
+    };
+  }
+  function handleAdDragStart(e) {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const p = adPercentFromEvent(e);
+    adGrab.current = { dx: p.x - adLayout.x, dy: p.y - adLayout.y };
+    setDraggingAd(true);
+    setAdSelected(true);
+    setSelectedComponentKey(null);
+    setModelSelected(false);
+  }
+  function handleAdDragMove(e) {
+    if (!draggingAd || !adGrab.current) return;
+    const p = adPercentFromEvent(e);
+    setAdLayout({ x: Math.round(p.x - adGrab.current.dx), y: Math.round(p.y - adGrab.current.dy) });
+  }
+  function handleAdDragEnd() { adGrab.current = null; setDraggingAd(false); }
+  const saveAdLayout = () => adAction(async () => {
+    const updated = await api.saveMyMagicCardAdLayout({ x: adLayout.x, y: adLayout.y, width: adLayout.width, height: adLayout.height, rotation: adLayout.rotation }, selectedCardNumber);
+    setAdSaveStatus('Saved');
+    return updated;
+  });
+  const resetAdLayout = () => adAction(async () => {
+    const updated = await api.saveMyMagicCardAdLayout({ reset: true }, selectedCardNumber);
+    setAdSaveStatus('Back to the default place');
+    return updated;
+  });
+
   async function handleRemoveVideo() {
     setBusy(true);
     setError('');
@@ -730,6 +845,8 @@ export default function MagicBusinessCard() {
   }
 
   const box = cardBoxSize(card?.cardType, imageDims?.width, imageDims?.height);
+  // The height the video has right now when the height is left on "auto" (so switching to a typed height starts from what you see).
+  const adAutoHeightPct = adNatural && box.height ? Math.round(((box.width * (adLayout.width / 100)) * adNatural / box.height) * 100) : 50;
   const canActivate = Boolean(card?.available && card?.videoUrl);
   // Built-in (Call/Portfolio/Social) + admin-defined custom Magic
   // components, merged into one list for the editor below.
@@ -941,15 +1058,6 @@ export default function MagicBusinessCard() {
           {/* Separate, additive box right next to the normal video preview
               above -- doesn't touch/replace it, only shown when this card
               actually has a 3D model set. */}
-          {card?.modelUrl && !card?.modelInherited && (
-            <div className="card" style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-              <div style={{ flex: 1, minWidth: 220 }}>
-                <p style={{ margin: 0, fontWeight: 700 }}>3D model <small style={{ fontWeight: 400, color: 'var(--text-dim)' }}>no longer used</small></p>
-                <p className="hint" style={{ margin: '2px 0 0' }}>3D models can't be added to a Magic Business Card any more. This card still has an older one saved -- delete it.</p>
-              </div>
-              <button type="button" className="secondary" disabled={busy} style={{ width: 'auto' }} onClick={handleRemoveModel}>Delete 3D model</button>
-            </div>
-          )}
           {false && card?.modelUrl && (
             <div style={{ width: box.width }}>
               <p className="hint" style={{ margin: '0 0 8px' }}>3D model preview -- drag to rotate</p>
@@ -1012,6 +1120,185 @@ export default function MagicBusinessCard() {
             the live AR video actually extends to (slightly past the card's own edge) -- dragging a button
             past the card automatically clears that strip, so it can't end up overlapping the video live.
           </p>
+        {card?.arModel && card?.modelEnabled && modelSelected ? (
+          <div style={{ position: 'relative', height: 0, zIndex: 30 }}><div id="mbc-float-panel" data-ad-keep style={{ position: 'absolute', left: 0, right: 0, bottom: 8, padding: 12, borderRadius: 12, border: '1px solid #14b8a6', background: 'var(--panel-raised)', backdropFilter: 'blur(18px) saturate(1.2)', WebkitBackdropFilter: 'blur(18px) saturate(1.2)', boxShadow: '0 10px 30px rgba(0,0,0,0.35)' }}>
+            <p style={{ margin: '0 0 6px', fontWeight: 700 }}>3D model <small style={{ fontWeight: 400, color: 'var(--text-dim)' }}>-- drag the round marker to place it; click outside to close</small></p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+              {[
+                ['Left / right', 'x', -100, 250, 1, ''],
+                ['Up / down', 'y', -100, 250, 1, ''],
+                ['Height off card', 'z', 0, 100, 1, '%'],
+                ['Size', 'scale', 0.2, 4, 0.1, 'x'],
+                ['Turn', 'rotY', -180, 180, 1, 'degrees'],
+                ['Tilt', 'rotX', -180, 180, 1, 'degrees'],
+                ['Roll', 'rotZ', -180, 180, 1, 'degrees'],
+              ].map(([label, key, lo, hi, step, unit]) => (
+                <label key={key} style={{ display: 'grid', gap: 4, fontSize: 12 }}>
+                  <span>{label} {unit ? <small style={{ color: 'var(--text-dim)' }}>({unit})</small> : null}</span>
+                  <input type="number" min={lo} max={hi} step={step} value={modelLayout[key]}
+                    onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) setModelLayout({ [key]: Math.max(lo, Math.min(hi, v)) }); }} />
+                  <input type="range" min={lo} max={hi} step={step} value={modelLayout[key]} onChange={(e) => setModelLayout({ [key]: Number(e.target.value) })} />
+                </label>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }}>
+              <button type="button" disabled={busy} style={{ width: 'auto' }} onClick={saveModelLayout}>Save position</button>
+              <button type="button" className="secondary" disabled={busy} style={{ width: 'auto' }} onClick={resetModelLayout}>Reset to default</button>
+              {modelSaveStatus ? <span className="hint" style={{ margin: 0 }}>{modelSaveStatus}</span> : null}
+            </div>
+          </div></div>
+        ) : null}
+        {/* Floats above the preview without moving it, so picking up the video never shifts it under the pointer. */}
+        {card?.adVideoUrl && adSelected ? (
+          <div style={{ position: 'relative', height: 0, zIndex: 30 }}><div id="mbc-float-panel" data-ad-keep style={{ position: 'absolute', left: 0, right: 0, bottom: 8, padding: 12, borderRadius: 12, border: '1px solid #14b8a6', background: 'var(--panel-raised)', backdropFilter: 'blur(18px) saturate(1.2)', WebkitBackdropFilter: 'blur(18px) saturate(1.2)', boxShadow: '0 10px 30px rgba(0,0,0,0.35)' }}>
+            <p style={{ margin: '0 0 6px', fontWeight: 700 }}>Advertisement video <small style={{ fontWeight: 400, color: 'var(--text-dim)' }}>-- click anywhere outside the video to close</small></p>
+            <p className="hint" style={{ margin: '0 0 6px' }}>Drag the video in the preview to place it, or type the numbers. Then save.</p>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+                    {[
+                      ['Left / right', 'x', -100, 250, 1, ''],
+                      ['Up / down', 'y', -100, 250, 1, ''],
+                      ['Width', 'width', 10, 300, 1, '% of card'],
+                      ['Rotate', 'rotation', -180, 180, 1, 'degrees'],
+                    ].map(([label, key, lo, hi, step, unit]) => (
+                      <label key={key} style={{ display: 'grid', gap: 4, fontSize: 12 }}>
+                        <span>{label} {unit ? <small style={{ color: 'var(--text-dim)' }}>({unit})</small> : null}</span>
+                        <input type="number" min={lo} max={hi} step={step} value={adLayout[key]}
+                          onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) setAdLayout({ [key]: Math.max(lo, Math.min(hi, v)) }); }} />
+                        <input type="range" min={lo} max={hi} step={step} value={adLayout[key]} onChange={(e) => setAdLayout({ [key]: Number(e.target.value) })} />
+                      </label>
+                    ))}
+                    <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
+                      <span>Height <small style={{ color: 'var(--text-dim)' }}>(% of card{adLayout.height == null ? ', auto' : ''})</small></span>
+                      <input type="number" min={5} max={300} step={1} value={adLayout.height ?? adAutoHeightPct}
+                        onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) setAdLayout({ height: Math.max(5, Math.min(300, v)) }); }} />
+                      <input type="range" min={5} max={300} step={1} value={adLayout.height ?? adAutoHeightPct} onChange={(e) => setAdLayout({ height: Number(e.target.value) })} />
+                      {adLayout.height != null ? <button type="button" className="secondary" style={{ width: 'auto' }} onClick={() => setAdLayout({ height: null })}>Auto height</button> : null}
+                    </label>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, flexWrap: 'wrap' }}>
+                    <button type="button" disabled={busy} style={{ width: 'auto' }} onClick={saveAdLayout}>Save position</button>
+                    <button type="button" className="secondary" disabled={busy} style={{ width: 'auto' }} onClick={resetAdLayout}>Reset to default</button>
+                    {adSaveStatus ? <span className="hint" style={{ margin: 0 }}>{adSaveStatus}</span> : null}
+                  </div>
+          </div></div>
+        ) : null}
+        {/* The selected icon's controls float above the preview without moving it; clicking elsewhere closes them. */}
+        {selectedComponentKey && allComponentDefs.some((d) => d.key === selectedComponentKey) ? (
+          <div style={{ position: 'relative', height: 0, zIndex: 30 }}><div id="mbc-float-panel" data-ad-keep style={{ position: 'absolute', left: 0, right: 0, bottom: 8, padding: 12, borderRadius: 12, border: '1px solid #14b8a6', background: 'var(--panel-raised)', backdropFilter: 'blur(18px) saturate(1.2)', WebkitBackdropFilter: 'blur(18px) saturate(1.2)', boxShadow: '0 10px 30px rgba(0,0,0,0.35)' }}>
+            <p style={{ margin: '0 0 6px', fontWeight: 700 }}>{allComponentDefs.find((d) => d.key === selectedComponentKey)?.label} <small style={{ fontWeight: 400, color: 'var(--text-dim)' }}>-- drag it in the preview to move; click outside to close</small></p>
+          <div className="mbc-controls" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+            <section className="mbc-ctrl-group">
+              <h4 className="mbc-ctrl-title">
+                <Move size={16} /> Move <small>or drag it in the preview</small>
+              </h4>
+              <div className="mbc-ctrl-grid">
+                {allComponentDefs.filter((d) => d.key === selectedComponentKey).map(({ key, label }) => {
+                  const p = getComponentPosition(key);
+                  const px = p?.x ?? 50;
+                  const py = p?.y ?? 120;
+                  const stepBtn = (name, disabled, onClick, Icon) => <button type="button" className="mbc-step-btn" disabled={disabled} aria-label={name} onClick={onClick}><Icon size={15} strokeWidth={2.5} /></button>;
+                  return (
+                    <div key={key} className="mbc-ctrl-card">
+                      <span className="mbc-ctrl-label">Left / right</span>
+                      <div className="mbc-stepper">
+                        {stepBtn(`Move ${label} left`, px <= COMPONENT_X_MIN, () => setComponentPosition(key, { x: Math.max(COMPONENT_X_MIN, px - 5) }), Minus)}
+                        <StepValueInput label={`${label} left / right`} value={px} suffix="%" onSet={(n) => setComponentPosition(key, { x: Math.max(COMPONENT_X_MIN, Math.min(COMPONENT_X_MAX, n)) })} />
+                        {stepBtn(`Move ${label} right`, px >= COMPONENT_X_MAX, () => setComponentPosition(key, { x: Math.min(COMPONENT_X_MAX, px + 5) }), Plus)}
+                      </div>
+                      <span className="mbc-ctrl-label" style={{ marginTop: 6 }}>Up / down</span>
+                      <div className="mbc-stepper">
+                        {stepBtn(`Move ${label} up`, py <= COMPONENT_Y_MIN, () => setComponentPosition(key, { y: Math.max(COMPONENT_Y_MIN, py - 5) }), Minus)}
+                        <StepValueInput label={`${label} up / down`} value={py} suffix="%" onSet={(n) => setComponentPosition(key, { y: Math.max(COMPONENT_Y_MIN, Math.min(COMPONENT_Y_MAX, n)) })} />
+                        {stepBtn(`Move ${label} down`, py >= COMPONENT_Y_MAX, () => setComponentPosition(key, { y: Math.min(COMPONENT_Y_MAX, py + 5) }), Plus)}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="mbc-ctrl-group">
+              <h4 className="mbc-ctrl-title">
+                <Layers size={16} /> Height <small>toward the viewer</small>
+              </h4>
+              <div className="mbc-ctrl-grid">
+                {allComponentDefs.filter((d) => d.key === selectedComponentKey).map(({ key, label }) => {
+                  const z = getComponentPosition(key)?.z ?? 0;
+                  return (
+                    <div key={key} id={`mbc-ctrl-h-${key}`} className={`mbc-ctrl-card${selectedComponentKey === key ? ' mbc-ctrl-selected' : ''}`}>
+                      <span className="mbc-ctrl-label" title={label}>{label}</span>
+                      <div className="mbc-stepper">
+                        <button
+                          type="button"
+                          className="mbc-step-btn"
+                          disabled={z <= 0}
+                          aria-label={`Lower ${label}`}
+                          onClick={() => adjustComponentHeight(key, -5)}
+                        >
+                          <Minus size={15} strokeWidth={2.5} />
+                        </button>
+                        <StepValueInput label={label} value={z} suffix="%" onSet={(n) => adjustComponentHeight(key, n - z)} />
+                        <button
+                          type="button"
+                          className="mbc-step-btn"
+                          disabled={z >= 100}
+                          aria-label={`Raise ${label}`}
+                          onClick={() => adjustComponentHeight(key, 5)}
+                        >
+                          <Plus size={15} strokeWidth={2.5} />
+                        </button>
+                      </div>
+                      <div className="mbc-meter" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.max(0, z))}%` }} /></div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="mbc-ctrl-group">
+              <h4 className="mbc-ctrl-title">
+                <RotateCw size={16} /> Rotation <small>15° per step</small>
+              </h4>
+              <div className="mbc-ctrl-grid">
+                {allComponentDefs.filter((d) => d.key === selectedComponentKey).map(({ key, label }) => {
+                  const rotation = getComponentPosition(key)?.rotation ?? 0;
+                  return (
+                    <div key={key} id={`mbc-ctrl-r-${key}`} className={`mbc-ctrl-card${selectedComponentKey === key ? ' mbc-ctrl-selected' : ''}`}>
+                      <span className="mbc-ctrl-label" title={label}>{label}</span>
+                      <div className="mbc-stepper">
+                        <button
+                          type="button"
+                          className="mbc-step-btn"
+                          aria-label={`Rotate ${label} left`}
+                          onClick={() => adjustComponentRotation(key, -15)}
+                        >
+                          <Minus size={15} strokeWidth={2.5} />
+                        </button>
+                        <StepValueInput label={label} value={rotation} suffix="°" onSet={(n) => adjustComponentRotation(key, n - rotation)} />
+                        <button
+                          type="button"
+                          className="mbc-step-btn"
+                          aria-label={`Rotate ${label} right`}
+                          onClick={() => adjustComponentRotation(key, 15)}
+                        >
+                          <Plus size={15} strokeWidth={2.5} />
+                        </button>
+                      </div>
+                      <button type="button" className="mbc-step-btn mbc-reset" disabled={rotation === 0} title="Reset to 0°" aria-label={`Reset ${label} rotation`} onClick={() => adjustComponentRotation(key, -rotation)}>
+                        <RotateCw size={14} strokeWidth={2.5} style={{ transform: `rotate(${rotation}deg)` }} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10 }}>
+              <button type="button" className="mbc-save-btn" disabled={busy} onClick={handleSaveComponentPositions}><Save size={15} /> Save component positions</button>
+              {componentSaveStatus && <span className="hint" style={{ margin: 0 }}>{componentSaveStatus}</span>}
+            </div>
+          </div></div>
+        ) : null}
           <div
             ref={componentsBoxRef}
             style={{
@@ -1035,22 +1322,77 @@ export default function MagicBusinessCard() {
               <img src={card.imageUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
             </div>
             {card?.adVideoUrl ? (
-              // Live preview of the advertisement video as it appears in the scan: just right of the card, top edges level,
-              // its width growing from the card's edge outwards (looping). Not draggable -- it only shows where it will be.
+              // The advertisement video as it opens in the scan. Drag it anywhere around the card; width, height and rotation are
+              // set in the "Advertisement video" box below. The inner box loops the opening animation (grows left to right).
               <div
-                className="mbc-ad-preview"
+                data-ad-keep
+                onPointerDown={handleAdDragStart}
+                onPointerMove={handleAdDragMove}
+                onPointerUp={handleAdDragEnd}
+                onPointerCancel={handleAdDragEnd}
+                title="Drag to place the advertisement video"
                 style={{
                   position: 'absolute',
-                  left: Math.round(box.width * ((-COMPONENT_X_MIN + 100 + 2) / 100)),
-                  top: Math.round(box.height * (-COMPONENT_Y_MIN / 100)),
-                  width: Math.round(box.width * 0.9),
+                  left: `${((adLayout.x - COMPONENT_X_MIN) / COMPONENT_X_RANGE) * 100}%`,
+                  top: `${((adLayout.y - COMPONENT_Y_MIN) / COMPONENT_Y_RANGE) * 100}%`,
+                  width: Math.round(box.width * (adLayout.width / 100)),
+                  height: adLayout.height != null ? Math.round(box.height * (adLayout.height / 100)) : undefined,
+                  transform: `rotate(${adLayout.rotation}deg)`,
+                  transformOrigin: 'center',
                   opacity: card.adEnabled ? 1 : 0.35,
-                  pointerEvents: 'none',
                   zIndex: 1,
+                  cursor: draggingAd ? 'grabbing' : 'grab',
+                  touchAction: 'none',
+                  userSelect: 'none',
+                  outline: draggingAd ? '2px solid #14b8a6' : '1px dashed rgba(20,184,166,0.7)',
                 }}
               >
-                <video src={card.adVideoUrl} crossOrigin="anonymous" muted loop autoPlay playsInline style={{ width: '100%', display: 'block', borderRadius: 6, background: '#000' }} />
-                {!card.adEnabled ? <span style={{ position: 'absolute', left: 6, top: 6, fontSize: 11, color: '#fff', background: 'rgba(0,0,0,0.6)', borderRadius: 4, padding: '2px 6px' }}>Off</span> : null}
+                <div className="mbc-ad-preview" style={{ width: '100%', height: '100%', pointerEvents: 'none' }}>
+                  <video src={card.adVideoUrl} crossOrigin="anonymous" muted loop autoPlay playsInline
+                    onLoadedMetadata={(e) => setAdNatural(e.currentTarget.videoHeight / (e.currentTarget.videoWidth || 1))}
+                    style={{ width: '100%', height: adLayout.height != null ? '100%' : undefined, objectFit: 'fill', display: 'block', borderRadius: 6, background: '#000' }} />
+                  {!card.adEnabled ? <span style={{ position: 'absolute', left: 6, top: 6, fontSize: 11, color: '#fff', background: 'rgba(0,0,0,0.6)', borderRadius: 4, padding: '2px 6px' }}>Off</span> : null}
+                </div>
+              </div>
+            ) : null}
+            {card?.arModel && card?.modelEnabled ? (
+              // The AR Layout 3D model on this card: drag to place its centre. A round stand-in (the real model shows in the scan);
+              // size follows "Size" and the roll turns it.
+              <div
+                data-ad-keep
+                onPointerDown={handleModelDragStart}
+                onPointerMove={handleModelDragMove}
+                onPointerUp={handleModelDragEnd}
+                onPointerCancel={handleModelDragEnd}
+                title="Drag to place the 3D model"
+                style={{
+                  position: 'absolute',
+                  left: `${((modelLayout.x - COMPONENT_X_MIN) / COMPONENT_X_RANGE) * 100}%`,
+                  top: `${((modelLayout.y - COMPONENT_Y_MIN) / COMPONENT_Y_RANGE) * 100}%`,
+                  width: Math.round(box.width * 0.4),
+                  aspectRatio: '1 / 1',
+                  transform: `translate(-50%, -50%) scale(${modelLayout.scale})`, // Size scales the whole marker; the model inside carries the turn/tilt/roll
+                  zIndex: 3 + Math.round(modelLayout.z / 20),
+                  borderRadius: '50%',
+                  border: '2px dashed rgba(255,255,255,0.95)',
+                  background: 'rgba(20,184,166,0.12)',
+                  boxShadow: modelSelected ? '0 0 0 3px #14b8a6' : '0 2px 8px rgba(0,0,0,0.35)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff',
+                  cursor: draggingModel ? 'grabbing' : 'grab', touchAction: 'none', userSelect: 'none',
+                }}
+              >
+                {/* The real model, drawn live and turned by Turn / Tilt / Roll. Its canvas ignores the pointer so the marker can be dragged. */}
+                <ArModelPreview
+                  modelUrl={card.arModel.url}
+                  modelType={card.arModel.type}
+                  rotationX={modelLayout.rotX}
+                  rotationY={modelLayout.rotY}
+                  rotationZ={modelLayout.rotZ}
+                  width={Math.round(box.width * 0.4)}
+                  height={Math.round(box.width * 0.4)}
+                  transparent
+                  orbit={false}
+                />
               </div>
             ) : null}
             {/* Guide only, matches MagicCamera.jsx's real video-plane
@@ -1090,6 +1432,7 @@ export default function MagicBusinessCard() {
               return (
                 <div
                   key={key}
+                  data-ad-keep
                   onPointerDown={(e) => handleComponentDragStart(key, e)}
                   onPointerMove={handleComponentDragMove}
                   onPointerUp={handleComponentDragEnd}
@@ -1135,83 +1478,6 @@ export default function MagicBusinessCard() {
             })}
           </div>
 
-          <div className="mbc-controls">
-            <section className="mbc-ctrl-group">
-              <h4 className="mbc-ctrl-title">
-                <Layers size={16} /> Height <small>toward the viewer</small>
-              </h4>
-              <div className="mbc-ctrl-grid">
-                {allComponentDefs.map(({ key, label }) => {
-                  const z = getComponentPosition(key)?.z ?? 0;
-                  return (
-                    <div key={key} id={`mbc-ctrl-h-${key}`} className={`mbc-ctrl-card${selectedComponentKey === key ? ' mbc-ctrl-selected' : ''}`}>
-                      <span className="mbc-ctrl-label" title={label}>{label}</span>
-                      <div className="mbc-stepper">
-                        <button
-                          type="button"
-                          className="mbc-step-btn"
-                          disabled={z <= 0}
-                          aria-label={`Lower ${label}`}
-                          onClick={() => adjustComponentHeight(key, -5)}
-                        >
-                          <Minus size={15} strokeWidth={2.5} />
-                        </button>
-                        <StepValueInput label={label} value={z} suffix="%" onSet={(n) => adjustComponentHeight(key, n - z)} />
-                        <button
-                          type="button"
-                          className="mbc-step-btn"
-                          disabled={z >= 100}
-                          aria-label={`Raise ${label}`}
-                          onClick={() => adjustComponentHeight(key, 5)}
-                        >
-                          <Plus size={15} strokeWidth={2.5} />
-                        </button>
-                      </div>
-                      <div className="mbc-meter" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.max(0, z))}%` }} /></div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className="mbc-ctrl-group">
-              <h4 className="mbc-ctrl-title">
-                <RotateCw size={16} /> Rotation <small>15° per step</small>
-              </h4>
-              <div className="mbc-ctrl-grid">
-                {allComponentDefs.map(({ key, label }) => {
-                  const rotation = getComponentPosition(key)?.rotation ?? 0;
-                  return (
-                    <div key={key} id={`mbc-ctrl-r-${key}`} className={`mbc-ctrl-card${selectedComponentKey === key ? ' mbc-ctrl-selected' : ''}`}>
-                      <span className="mbc-ctrl-label" title={label}>{label}</span>
-                      <div className="mbc-stepper">
-                        <button
-                          type="button"
-                          className="mbc-step-btn"
-                          aria-label={`Rotate ${label} left`}
-                          onClick={() => adjustComponentRotation(key, -15)}
-                        >
-                          <Minus size={15} strokeWidth={2.5} />
-                        </button>
-                        <StepValueInput label={label} value={rotation} suffix="°" onSet={(n) => adjustComponentRotation(key, n - rotation)} />
-                        <button
-                          type="button"
-                          className="mbc-step-btn"
-                          aria-label={`Rotate ${label} right`}
-                          onClick={() => adjustComponentRotation(key, 15)}
-                        >
-                          <Plus size={15} strokeWidth={2.5} />
-                        </button>
-                      </div>
-                      <button type="button" className="mbc-step-btn mbc-reset" disabled={rotation === 0} title="Reset to 0°" aria-label={`Reset ${label} rotation`} onClick={() => adjustComponentRotation(key, -rotation)}>
-                        <RotateCw size={14} strokeWidth={2.5} style={{ transform: `rotate(${rotation}deg)` }} />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 16 }}>
             <button type="button" className="mbc-save-btn" disabled={busy} onClick={handleSaveComponentPositions}>
@@ -1259,7 +1525,7 @@ export default function MagicBusinessCard() {
               <p className="hint" style={{ margin: '2px 0 0' }}>
                 MP4/MOV, up to 80MB. When someone scans your card, this video slides out from the card's right edge (its width grows left to right) and plays on a loop. Switch it off any time without losing the upload.
               </p>
-              {card?.adVideoUrl ? <video src={card.adVideoUrl} muted loop playsInline controls style={{ marginTop: 10, width: '100%', maxWidth: 320, borderRadius: 10, background: '#000' }} /> : null}
+              {card?.adVideoUrl ? <p className="hint" style={{ margin: '8px 0 0' }}>To move, resize or rotate it, click the video in the preview under "AR components" below -- its controls appear above the preview.</p> : null}
             </div>
             <input ref={adInputRef} type="file" accept="video/mp4,video/quicktime" style={{ display: 'none' }} onChange={(e) => { handlePickAdVideo(e.target.files?.[0]); e.target.value = ''; }} />
             <button type="button" className="secondary" disabled={busy} style={{ width: 'auto' }} onClick={() => adInputRef.current?.click()}>
@@ -1273,6 +1539,33 @@ export default function MagicBusinessCard() {
                 <button type="button" className="secondary" disabled={busy} style={{ width: 'auto' }} onClick={handleRemoveAdVideo}>
                   Remove
                 </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {card?.available && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <p style={{ margin: 0, fontWeight: 700 }}>3D model <small style={{ fontWeight: 400, color: 'var(--text-dim)' }}>shown standing on this card when scanned</small></p>
+              <p className="hint" style={{ margin: '2px 0 0' }}>
+                .glb or .fbx, up to 50MB, for this card only (separate from the AR Layout model). Once it is on, a round marker appears in the preview under "AR components": drag it, then click it to set its height, size, turn, tilt and roll.
+              </p>
+            </div>
+            <input ref={modelInputRef} type="file" accept=".glb,.fbx,model/gltf-binary" style={{ display: 'none' }} onChange={(e) => { handlePickModel(e.target.files?.[0]); e.target.value = ''; }} />
+            <button type="button" className="secondary" disabled={busy} style={{ width: 'auto' }} onClick={() => modelInputRef.current?.click()}>
+              {card?.arModel ? 'Replace' : 'Upload'}
+            </button>
+            {card?.arModel && (
+              <>
+                <button type="button" disabled={busy} style={{ width: 'auto' }} onClick={handleToggleModel} aria-pressed={Boolean(card?.modelEnabled)}>
+                  {card?.modelEnabled ? '✓ Showing -- turn off' : 'Show on this card'}
+                </button>
+                {!card?.modelInherited ? (
+                  <button type="button" className="secondary" disabled={busy} style={{ width: 'auto' }} onClick={handleRemoveModel}>Remove</button>
+                ) : null}
               </>
             )}
           </div>

@@ -713,6 +713,9 @@ export default function MagicCamera() {
 
       const scene = new THREE.Scene();
       scene.add(new THREE.AmbientLight(0xffffff, 1));
+      const modelLight = new THREE.DirectionalLight(0xffffff, 1.4); // gives a 3D model some shading (flat video planes ignore it)
+      modelLight.position.set(0.5, 1, 1);
+      scene.add(modelLight);
       const camera = new THREE.PerspectiveCamera();
       camera.matrixAutoUpdate = false;
 
@@ -736,6 +739,7 @@ export default function MagicCamera() {
           postMatrix: new THREE.Matrix4(),
           videoEls: [],
           pendingActivators: [], // lazy overlay loaders, run on this target's first find
+          mixers: [], // animation mixers of any 3D model on this card
           adMeshes: [], // advertisement video planes: slide out to the right of the card each time it is found
           initialized: false,
           targetMatrix: new THREE.Matrix4(),
@@ -1079,24 +1083,82 @@ export default function MagicCamera() {
             if (lazyAd) adVideo.src = piece.adVideoUrl;
             startArVideo(adVideo)
               .then(() => {
-                const adW = 0.9; // card widths
+                // Placement the client set in the editor (percent of the card; x/y = top-left corner), else the default beside the card.
+                const L = piece.adLayout || { x: 102, y: 0, width: 90, height: null, rotation: 0 };
+                const adW = (L.width ?? 90) / 100; // card widths
                 const ratio = adVideo.videoWidth && adVideo.videoHeight ? adVideo.videoHeight / adVideo.videoWidth : 9 / 16;
-                const adH = Math.min(adW * ratio, fullHeightUnits);
+                const adH = L.height != null ? (L.height / 100) * fullHeightUnits : Math.min(adW * ratio, fullHeightUnits);
                 const geometry = new THREE.PlaneGeometry(adW, adH);
                 geometry.translate(adW / 2, 0, 0); // left edge at the origin, so scaling X grows it left to right
                 const texture = new THREE.VideoTexture(adVideo);
                 texture.colorSpace = THREE.SRGBColorSpace;
                 const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide }));
-                mesh.position.set(0.5 + 0.02, fullHeightUnits / 2 - adH / 2, 0.001); // beside the card, top edges level
+                // The group sits at the video's centre so the rotation turns it about that point; the mesh inside is offset back
+                // to its left edge so the opening animation still grows from there.
+                const pivot = new THREE.Group();
+                pivot.position.set((L.x ?? 102) / 100 - 0.5 + adW / 2, (0.5 - (L.y ?? 0) / 100) * fullHeightUnits - adH / 2, 0.001);
+                pivot.rotation.z = -THREE.MathUtils.degToRad(L.rotation ?? 0); // CSS rotates clockwise, three.js counter-clockwise
+                mesh.position.set(-adW / 2, 0, 0);
                 mesh.scale.x = 0.0001;
                 mesh.userData.start = performance.now();
-                entry.anchorGroup.add(mesh);
+                pivot.add(mesh);
+                entry.anchorGroup.add(pivot);
                 entry.adMeshes.push(mesh);
               })
               .catch((err) => console.warn('Could not play the advertisement video:', err));
           };
           if (lazyAd) entry.pendingActivators.push(startAd);
           else { adVideo.src = piece.adVideoUrl; startAd(); }
+        }
+
+        // The client's AR Layout 3D model, if they switched it on for this card (placed in the Magic Business Card editor).
+        if (piece.arModel?.url) {
+          const M = piece.arModel;
+          const L = M.layout || {};
+          const activateModel = async () => {
+            try {
+              const holder = new THREE.Group();
+              // Same placement maths as the buttons: x/y = the model's centre as a percent of the card; height lifts it toward the viewer.
+              holder.position.set((L.x ?? 50) / 100 - 0.5, (0.5 - (L.y ?? 50) / 100) * fullHeightUnits, ((L.z ?? 20) / 100) * 0.3);
+              let obj = null;
+              let clips = [];
+              const BASE_W = 0.25; // card widths, before the client's own size setting
+              if (M.type === 'image') {
+                const tex = await new THREE.TextureLoader().loadAsync(M.url);
+                tex.colorSpace = THREE.SRGBColorSpace;
+                const a = tex.image.width / tex.image.height;
+                obj = new THREE.Mesh(new THREE.PlaneGeometry(BASE_W, BASE_W / a), new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide }));
+                obj.scale.setScalar(L.scale ?? 1);
+              } else {
+                let loaded;
+                if (M.type === 'fbx') {
+                  const { FBXLoader } = await import('three/addons/loaders/FBXLoader.js');
+                  loaded = await new FBXLoader().loadAsync(M.url);
+                  obj = loaded; clips = loaded.animations || [];
+                } else {
+                  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+                  loaded = await new GLTFLoader().loadAsync(M.url);
+                  obj = loaded.scene; clips = loaded.animations || [];
+                }
+                const size = new THREE.Vector3();
+                new THREE.Box3().setFromObject(obj).getSize(size);
+                obj.scale.setScalar((BASE_W / (Math.max(size.x, size.y, size.z) || 1)) * (L.scale ?? 1));
+              }
+              obj.rotation.order = 'YXZ';
+              obj.rotation.set(THREE.MathUtils.degToRad(L.rotX ?? 0), THREE.MathUtils.degToRad(L.rotY ?? 0), THREE.MathUtils.degToRad(L.rotZ ?? 0));
+              holder.add(obj);
+              entry.anchorGroup.add(holder);
+              if (clips.length) {
+                const mixer = new THREE.AnimationMixer(obj);
+                mixer.clipAction(clips[0]).play();
+                entry.mixers.push(mixer);
+              }
+            } catch (err) {
+              console.warn('Could not load the 3D model:', err);
+            }
+          };
+          if (targets.length > 1) entry.pendingActivators.push(activateModel);
+          else activateModel();
         }
       });
       arVideoElsRef.current = arVideoEls;
@@ -1114,7 +1176,10 @@ export default function MagicCamera() {
         // effective smoothing rate and eliminates the residual jitter
         // that was still visible at 30fps-only interpolation.
         const adNow = performance.now();
+        const mixDelta = Math.min(0.1, (adNow - (renderLoop.lastT ?? adNow)) / 1000);
+        renderLoop.lastT = adNow;
         targetEntries.forEach((entry) => {
+          entry.mixers.forEach((mx) => mx.update(mixDelta));
           entry.adMeshes.forEach((m) => {
             const t = m.userData.start == null ? 0 : Math.min(1, (adNow - m.userData.start - 400) / 1100); // short pause, slides open ONCE, then stays open (no loop)
             const eased = 1 - Math.pow(1 - Math.max(0, t), 3);

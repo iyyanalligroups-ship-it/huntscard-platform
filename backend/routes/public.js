@@ -982,6 +982,9 @@ router.get('/magic-cards', async (req, res) => {
         clientId: doc.clientId,
         cardNumber: doc.cardNumber,
         layoutCustomized: Boolean(doc.layoutCustomized),
+        arModel: doc.magicModelEnabled && (doc.modelUrl || resolved.modelUrl)
+          ? { url: doc.modelUrl || resolved.modelUrl, type: (doc.modelUrl ? doc.modelType : resolved.modelType) || 'glb', layout: { x: doc.mmX ?? 50, y: doc.mmY ?? 50, z: doc.mmZ ?? 20, scale: doc.mmScale ?? 1, rotX: doc.mmRotX ?? 0, rotY: doc.mmRotY ?? 0, rotZ: doc.mmRotZ ?? 0 } }
+          : null,
         imageUrl,
         imageWidth: doc.imageWidth,
         imageHeight: doc.imageHeight,
@@ -994,6 +997,7 @@ router.get('/magic-cards', async (req, res) => {
           ? { x: doc.videoCropX ?? 0, y: doc.videoCropY ?? 0, width: doc.videoCropWidth ?? 1, height: doc.videoCropHeight ?? 1 }
           : resolved.videoCrop || { x: 0, y: 0, width: 1, height: 1 },
         adVideoUrl: doc.adEnabled && doc.adVideoUrl ? doc.adVideoUrl : null,
+        adLayout: { x: doc.adX ?? 102, y: doc.adY ?? 0, width: doc.adWidth ?? 90, height: doc.adHeight ?? null, rotation: doc.adRotation ?? 0 },
       });
     }
 
@@ -1125,7 +1129,11 @@ router.get('/magic-card/:clientId', async (req, res) => {
       // Admin-defined custom components (see AttributeDefinition.magicComponent).
       magicElements,
       buttonTheme: doc.buttonTheme || 'classic',
+      arModel: doc.magicModelEnabled && (doc.modelUrl || resolved?.modelUrl)
+        ? { url: doc.modelUrl || resolved.modelUrl, type: (doc.modelUrl ? doc.modelType : resolved?.modelType) || 'glb', layout: { x: doc.mmX ?? 50, y: doc.mmY ?? 50, z: doc.mmZ ?? 20, scale: doc.mmScale ?? 1, rotX: doc.mmRotX ?? 0, rotY: doc.mmRotY ?? 0, rotZ: doc.mmRotZ ?? 0 } }
+        : null,
       adVideoUrl: doc.adEnabled && doc.adVideoUrl ? doc.adVideoUrl : null,
+        adLayout: { x: doc.adX ?? 102, y: doc.adY ?? 0, width: doc.adWidth ?? 90, height: doc.adHeight ?? null, rotation: doc.adRotation ?? 0 },
     });
   } catch (err) {
     res.status(500).json({ error: err.message });

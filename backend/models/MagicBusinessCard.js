@@ -58,6 +58,23 @@ const magicBusinessCardSchema = new mongoose.Schema(
     // Advertisement video: slides out to the right of the card when it is scanned (width grows left to right). Plays only while adEnabled.
     adVideoUrl: { type: String, trim: true, default: null },
     adEnabled: { type: Boolean, default: false },
+    // Where the advertisement video sits relative to the card (percent of the card's own width/height; x/y = its top-left corner,
+    // 0-100 is on the card), its size, and a rotation. null = the built-in default (just right of the card, top-aligned, 90% wide, natural height).
+    adX: { type: Number, default: null },
+    adY: { type: Number, default: null },
+    adWidth: { type: Number, default: null },
+    adHeight: { type: Number, default: null },
+    adRotation: { type: Number, default: null },
+    // The client's AR Layout 3D model (Client.arModelUrl) shown on this card in the Magic scan: off until switched on, then placed with these
+    // (x/y = its centre, percent of the card; z = height off the card 0-100; scale; rotations in degrees). null = the built-in default.
+    magicModelEnabled: { type: Boolean, default: false },
+    mmX: { type: Number, default: null },
+    mmY: { type: Number, default: null },
+    mmZ: { type: Number, default: null },
+    mmScale: { type: Number, default: null },
+    mmRotX: { type: Number, default: null },
+    mmRotY: { type: Number, default: null },
+    mmRotZ: { type: Number, default: null },
     // Optional 3D model shown ANCHORED to the tracked card in Magic
     // Camera, in addition to (not instead of) the flat video above --
     // additive so it doesn't touch the existing video-required activation

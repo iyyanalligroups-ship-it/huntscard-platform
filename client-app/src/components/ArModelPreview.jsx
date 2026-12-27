@@ -22,7 +22,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 // rotation/scale actually looks.
 const TARGET_SIZE = 1;
 
-export default function ArModelPreview({ modelUrl, modelType, rotationX = 0, rotationY = 0, rotationZ = 0, scale = 1, width = '100%', height = 220 }) {
+// `transparent` + `orbit={false}`: the model alone on a see-through canvas that ignores the pointer (used where the model sits inside a
+// draggable marker, e.g. the Magic Business Card editor).
+export default function ArModelPreview({ modelUrl, modelType, rotationX = 0, rotationY = 0, rotationZ = 0, scale = 1, width = '100%', height = 220, transparent = false, orbit = true }) {
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
   const modelRef = useRef(null);
@@ -80,6 +82,7 @@ export default function ArModelPreview({ modelUrl, modelType, rotationX = 0, rot
     const controls = new OrbitControls(camera, canvas);
     controls.target.set(0, TARGET_SIZE * 0.4, 0);
     controls.enableDamping = true;
+    controls.enabled = orbit;
 
     setLoading(true);
     setError('');
@@ -149,8 +152,8 @@ export default function ArModelPreview({ modelUrl, modelType, rotationX = 0, rot
   }, [rotationX, rotationY, rotationZ, scale]);
 
   return (
-    <div ref={containerRef} style={{ position: 'relative', width, height, borderRadius: 'var(--radius)', overflow: 'hidden', background: '#f4f4f4' }}>
-      <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block' }} />
+    <div ref={containerRef} style={{ position: 'relative', width, height, borderRadius: transparent ? 0 : 'var(--radius)', overflow: transparent ? 'visible' : 'hidden', background: transparent ? 'transparent' : '#f4f4f4' }}>
+      <canvas ref={canvasRef} style={{ width: '100%', height: '100%', display: 'block', pointerEvents: orbit ? 'auto' : 'none' }} />
       {loading && !error && (
         <p className="hint" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: 0, color: '#666' }}>
           Loading 3D model…
