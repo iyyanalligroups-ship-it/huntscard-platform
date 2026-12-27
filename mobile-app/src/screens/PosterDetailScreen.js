@@ -85,7 +85,7 @@ export default function PosterDetailScreen({ route, navigation }) {
       <Badges piece={piece} />
       <View style={styles.titleRow}>
         <Text style={styles.title}>{piece.name || (kind === 'street' ? 'Street Art' : 'Magic Poster')}</Text>
-        <LikeButton piece={piece} navigation={navigation} />
+        {kind !== 'street' ? <LikeButton piece={piece} navigation={navigation} /> : null}
       </View>
       {piece.location ? <Text style={styles.hi}>{piece.location}</Text> : null}
       {kind === 'street' && piece.mapUrl ? <Button icon="pin" title="View on map" onPress={() => Linking.openURL(piece.mapUrl)} /> : null}
