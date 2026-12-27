@@ -5,7 +5,7 @@ import ArScanPreview from '../components/ArScanPreview.jsx';
 import StepValueInput from '../components/StepValueInput.jsx';
 import ArModelPreview from '../components/ArModelPreview.jsx';
 import { clampHeight } from '../lib/arProjection.js';
-import { arLinkValue } from '../lib/arLink.js';
+import { visibleArIcons } from '../lib/arIcons.js';
 
 /**
  * Lets a client visually position where each element appears in their
@@ -392,13 +392,7 @@ export default function ArLayout() {
   };
 
   // Icons that actually exist for this client (same "no value, no icon" rule as the scan).
-  const iconList = [
-    (profile?.phone || profile?.publicEmail) && { key: 'contact', label: 'Call' },
-    profile?.portfolioUrl && { key: 'portfolio', label: 'Portfolio' },
-    (profile?.instagramUrl || profile?.twitterUrl || profile?.whatsapp || profile?.phone) && { key: 'social', label: 'Social' },
-    profile?.huntsworldUrl && { key: 'huntsworld', label: 'Huntsworld' },
-    ...arComponents.filter((c) => arLinkValue(profile, c.key)).map((c) => ({ key: c.key, label: c.label || c.key })),
-  ].filter(Boolean);
+  const iconList = visibleArIcons(profile, arComponents);
 
   const panelBtnStyle = {
     width: 26,

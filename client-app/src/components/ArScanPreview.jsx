@@ -1,6 +1,7 @@
 import { ThemedPill, ThemedSocial } from '../components/ThemedArPill.jsx';
 import { isIconTheme, themeOf } from '../lib/magicThemes.js';
 import { arLinkValue } from '../lib/arLink.js';
+import { visibleArIcons } from '../lib/arIcons.js';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -736,6 +737,8 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
   if (socialLinks.length === 0 && profile?.phone) {
     socialLinks.push({ key: 'whatsapp', label: 'WhatsApp', href: `https://wa.me/${profile.phone.replace(/\D/g, '')}` });
   }
+  // The same list the "Icon controls" panel is built from (lib/arIcons.js), so a draggable icon always has its controls.
+  const shownIcons = new Set(visibleArIcons(profile, arComponents).map((i) => i.key));
 
   return (
     <div
@@ -768,10 +771,7 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
         // there's real media) or not at all (when there isn't); the rest
         // only show once the client has actually filled that field in.
         if (el.key === 'video') return null;
-        if (el.key === 'contact' && !profile?.phone && !profile?.publicEmail) return null;
-        if (el.key === 'social' && socialLinks.length === 0) return null;
-        if (el.key === 'portfolio' && !profile?.portfolioUrl) return null;
-        if (el.key === 'huntsworld' && !profile?.huntsworldUrl) return null;
+        if (!shownIcons.has(el.key)) return null;
         const pos = layout[el.key] || { x: 50, y: 50 };
         const proj = projectWorldPoint(...toLocalOffset(pos, qrPos, cardAspect), heightToLocalZ(pos.z ?? 0, cardAspect));
         if (!proj) return null;
@@ -883,7 +883,7 @@ export default function ArScanPreview({ profile, layout, arComponents = [], edit
         // an admin-defined AR link the client never filled in shouldn't
         // show up here (or in the real scan, see ArView.jsx/
         // ArViewMindAR.jsx) at all.
-        if (!arLinkValue(profile, c.key)) return null;
+        if (!shownIcons.has(c.key)) return null;
         const pos = layout[c.key] || { x: 50, y: 50 };
         const proj = projectWorldPoint(...toLocalOffset(pos, qrPos, cardAspect), heightToLocalZ(pos.z ?? 0, cardAspect));
         if (!proj) return null;

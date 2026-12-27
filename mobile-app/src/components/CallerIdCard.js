@@ -43,7 +43,7 @@ export default function CallerIdCard() {
 
   const enableDevice = () => Alert.alert(
     'Identify callers on this phone?',
-    'When an unknown number calls you, HuntsTAG sends that number to our server to check whether the caller is a HuntsTAG member who chose to show their name. The number is not stored. Android will ask you to choose HuntsTAG as your caller ID app, which replaces any other (for example Truecaller).',
+    'When someone calls you, HuntsTAG sends the number of whoever is calling to our server to check whether they are a HuntsTAG member who chose to show their name. The number is not stored. Android will ask you to choose HuntsTAG as your caller ID app, which replaces any other (for example Truecaller).',
     [{ text: 'Cancel', style: 'cancel' }, { text: 'Continue', onPress: () => run('device', async () => {
       const r = await enableCallerIdOnDevice();
       if (!r.ok) setError(r.reason);
@@ -77,7 +77,7 @@ export default function CallerIdCard() {
     <View style={styles.block}>
       <View style={styles.row}><Text style={styles.name}>Identify callers on this phone</Text>{device?.supported ? <Pill tone={deviceOn ? 'cyan' : 'dim'}>{deviceOn ? 'On' : 'Off'}</Pill> : null}</View>
       {device && !device.supported ? <Text style={styles.dim}>This needs the HuntsTAG Android app on Android 10 or newer.</Text> : <>
-        <Text style={styles.dim}>Shows a notification with the caller's name when an unknown number calls and is a HuntsTAG member. Numbers of unknown callers are sent to HuntsTAG for the check and are not stored. Needs notification permission; contacts permission lets us skip people you already saved.</Text>
+        <Text style={styles.dim}>Shows the caller's name when a HuntsTAG member who chose to show their name calls you, even if you have them saved. Incoming numbers are sent to HuntsTAG for the check and are not stored. Needs notification permission.</Text>
         {device?.roleHeld && !device.configured ? <Text style={styles.dim}>Reconnecting… open this screen again in a moment.</Text> : null}
         {deviceOn
           ? <>

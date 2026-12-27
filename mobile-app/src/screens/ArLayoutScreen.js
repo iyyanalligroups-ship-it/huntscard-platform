@@ -32,6 +32,18 @@ function Pressable2({ onPress, disabled, name }) {
   return <Button compact kind="secondary" onPress={onPress} disabled={disabled} title="" icon={name} style={{ minHeight: 30, width: 34, paddingHorizontal: 0 }} />;
 }
 
+// The ONE rule for which round icons a client has: the draggable handles and the "Icon controls" list both use it, so an icon you
+// can drag always has its controls. Huntsworld is always there (the live scan falls back to the general Huntsworld site).
+function iconListFor(profile, arComponents) {
+  return [
+    (profile?.phone || profile?.publicEmail) && ['contact', 'Call'],
+    profile?.portfolioUrl && ['portfolio', 'Portfolio'],
+    (profile?.instagramUrl || profile?.twitterUrl || profile?.whatsapp || profile?.phone) && ['social', 'Social'],
+    ['huntsworld', 'Huntsworld'],
+    ...arComponents.filter((c) => arLinkValue(profile, c.key)).map((c) => [c.key, c.label || c.key]),
+  ].filter(Boolean);
+}
+
 export default function ArLayoutScreen({ navigation }) {
   const [profile, setProfile] = useState(null);
   const [cards, setCards] = useState(null);
@@ -81,13 +93,14 @@ export default function ArLayoutScreen({ navigation }) {
 
   const items = useMemo(() => {
     if (!layout) return [];
-    const visible = BUILTIN.filter(([key]) => (key === 'video' ? hasVideo : key === 'model' ? hasModel : true));
-    const all = [...visible, ...arComponents.map((c) => [c.key, c.label])];
+    const iconKeys = new Set(iconListFor(profile, arComponents).map(([key]) => key));
+    const visible = BUILTIN.filter(([key]) => (key === 'video' ? hasVideo : key === 'model' ? hasModel : iconKeys.has(key)));
+    const all = [...visible, ...arComponents.filter((c) => iconKeys.has(c.key)).map((c) => [c.key, c.label])];
     return [
       { key: 'qr', label: 'QR', pos: { x: layout.qr?.x ?? 50, y: layout.qr?.y ?? 50 }, fixed: true },
       ...all.map(([key, label]) => ({ key, label, scale: key === 'video' || key === 'model' ? 1 : layout[key]?.scale ?? 1, pos: { x: layout[key]?.x ?? 50, y: layout[key]?.y ?? 120 } })),
     ];
-  }, [layout, hasVideo, hasModel, arComponents]);
+  }, [layout, hasVideo, hasModel, arComponents, profile]);
 
   const selItem = items.find((i) => i.key === selKey && !i.fixed) || items.find((i) => !i.fixed) || null;
   const nudge = (dx, dy) => { if (selItem) setPos(selItem.key, { x: Math.max(-60, Math.min(160, selItem.pos.x + dx * 2)), y: Math.max(-60, Math.min(160, selItem.pos.y + dy * 2)) }); };
@@ -127,13 +140,7 @@ export default function ArLayoutScreen({ navigation }) {
   if (!layout) return <Screen><Title>AR Layout</Title>{picker}<Loading /></Screen>;
 
   // Round icons that exist for this client (same "no value, no icon" rule as the scan).
-  const iconList = [
-    (profile?.phone || profile?.publicEmail) && ['contact', 'Call'],
-    profile?.portfolioUrl && ['portfolio', 'Portfolio'],
-    (profile?.instagramUrl || profile?.twitterUrl || profile?.whatsapp || profile?.phone) && ['social', 'Social'],
-    profile?.huntsworldUrl && ['huntsworld', 'Huntsworld'],
-    ...arComponents.filter((c) => arLinkValue(profile, c.key)).map((c) => [c.key, c.label || c.key]),
-  ].filter(Boolean);
+  const iconList = iconListFor(profile, arComponents);
   const cardStyle = (key) => [{ gap: 6 }, selKey === key && { borderWidth: 2, borderColor: colors.holoCyan }];
 
   return <Screen scrollRef={scrollRef} scrollEnabled={!dragging}>

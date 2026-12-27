@@ -1,15 +1,12 @@
 package com.mobileapp.callerid
 
-import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallScreeningService
 import androidx.core.app.NotificationCompat
@@ -22,7 +19,7 @@ import java.net.URL
  *
  * The call is allowed through at once (respondToCall with a plain response) -- nothing here can delay, silence or block a ring. After
  * that, in the background and with a short timeout, the number is sent to the server's /api/caller-id/lookup and, if it is a member,
- * a notification shows the name; tapping it opens their public profile. Saved contacts are skipped. Any failure is silent.
+ * a notification shows the name; tapping it opens their public profile. Every incoming number is checked, saved contacts included. Any failure is silent.
  */
 class CallerIdScreeningService : CallScreeningService() {
 
@@ -36,7 +33,6 @@ class CallerIdScreeningService : CallScreeningService() {
     val context = applicationContext
     Thread {
       try {
-        if (isSavedContact(context, number)) return@Thread
         val found = lookup(context, config, number) ?: return@Thread
         CallerIdOverlay.show(context, found.first, "${config.webUrl}/c/${Uri.encode(found.second)}")
         notifyCaller(context, config, found.first, found.second)
@@ -44,13 +40,6 @@ class CallerIdScreeningService : CallScreeningService() {
         // never disturb the call
       }
     }.start()
-  }
-
-  private fun isSavedContact(context: Context, number: String): Boolean {
-    if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return false
-    val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
-    context.contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup._ID), null, null, null)?.use { return it.count > 0 }
-    return false
   }
 
   /** (name, clientId) or null. */
