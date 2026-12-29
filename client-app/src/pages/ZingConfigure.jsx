@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, API_URL } from '../api.js';
 import { SITE } from '../siteConfig.js';
+import SetupStatus from '../components/SetupStatus.jsx';
 
 // Zing Configure on the website. Tap to share (phone-to-phone NFC) only exists in the HuntsTAG Android app, so this page
 // covers what a browser can do: pick the card, copy/share the profile link, show the QR code, and explain how to turn on
@@ -22,7 +23,31 @@ async function copyText(text) {
   return ok;
 }
 
+// One-time-per-visit popup: what tap to share needs, and (on an Android phone) a button that opens Zing in the HuntsTAG app.
+function ZingSetupPopup({ onClose }) {
+  const android = /android/i.test(navigator.userAgent || '');
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Set up tap to share" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, zIndex: 1000 }}>
+      <div className="card" style={{ maxWidth: 440, width: '100%', display: 'grid', gap: 12 }}>
+        <strong style={{ fontSize: 18 }}>Set up tap to share</strong>
+        <span style={{ fontSize: 14 }}>A website cannot use your phone's NFC, so tap to share is switched on in the HuntsTAG Android app. You need:</span>
+        <ol style={{ margin: 0, paddingLeft: 20, lineHeight: 1.7, fontSize: 14 }}>
+          <li>An Android phone with NFC, and the HuntsTAG app installed.</li>
+          <li>NFC turned on in the phone's settings (the app asks and opens that page for you).</li>
+          <li>The app's Zing Configure screen open, with Tap to share switched on, and both phones unlocked.</li>
+        </ol>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {android ? <a href="huntstag://zing" className="dash-hero-btn" style={{ width: 'auto' }}>Open Zing in the app</a> : null}
+          <button type="button" className="secondary" style={{ width: 'auto' }} onClick={onClose}>{android ? 'Not now' : 'Got it'}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function ZingConfigure() {
+  const [showSetup, setShowSetup] = useState(() => sessionStorage.getItem('zing-setup-seen') !== '1');
+  function closeSetup() { sessionStorage.setItem('zing-setup-seen', '1'); setShowSetup(false); }
   const [profile, setProfile] = useState(null);
   const [cards, setCards] = useState([]);
   const [cardNumber, setCardNumber] = useState(null);
@@ -77,6 +102,7 @@ export default function ZingConfigure() {
 
   return (
     <div>
+      {showSetup && <ZingSetupPopup onClose={closeSetup} />}
       <h1 className="page-title">Zing Configure</h1>
       <p className="subtitle">Share your profile by tapping phones, or with a link or QR code.</p>
 
@@ -88,6 +114,8 @@ export default function ZingConfigure() {
           QR code below here.
         </p>
       </div>
+
+      <SetupStatus zing />
 
       <div className="card" style={{ marginTop: 16 }}>
         {cards.length > 1 && (

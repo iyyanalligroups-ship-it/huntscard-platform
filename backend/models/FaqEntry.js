@@ -9,6 +9,8 @@ const FaqEntrySchema = new mongoose.Schema(
   {
     question: { type: String, required: true, trim: true },
     answer: { type: String, required: true, trim: true },
+    // Heading the question is shown under ("The basics", "Features", ...). Empty = no heading, shown after the headed groups.
+    section: { type: String, trim: true, default: '' },
     order: { type: Number, required: true, default: 0 },
     active: { type: Boolean, default: true },
   },

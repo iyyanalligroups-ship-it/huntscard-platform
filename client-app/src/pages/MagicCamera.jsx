@@ -1,4 +1,5 @@
 import { isIconTheme, pillClass, themeOf } from '../lib/magicThemes.js';
+import CameraLoading from '../components/CameraLoading.jsx';
 import { PillFace, pillVars, socialPlatformKey } from '../lib/brandIcons.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -271,7 +272,7 @@ export default function MagicCamera() {
   // AR or Magic" screen. Switches this whole component into scoped mode:
   // compile/track just that one client's card instead of the full
   // gallery-wide target list the bare /magic-camera route below still uses.
-  const { clientId } = useParams();
+  const { clientId: routeClientId } = useParams();
   // The logged-in viewer's OWN client id (null if not logged in / an
   // anonymous visitor) -- only meaningful in the bare, unscoped
   // /magic-camera route (no `clientId` param), reached from the
@@ -287,6 +288,12 @@ export default function MagicCamera() {
   // the fetch below, not just default to "whichever one's active."
   const [searchParams] = useSearchParams();
   const cardNumber = searchParams.get('card') || undefined;
+  // A person's public-profile link WITHOUT ?card=N (/magic-camera/<id>): which of their cards is in front of the camera is not known
+  // in advance, and several cards can look alike. So this link behaves like the full gallery below, narrowed to THIS person's cards:
+  // the scan recognises the card and shows that card's own layout, buttons, ad video and 3D model. With ?card=N it stays scoped to that card.
+  const autoCard = Boolean(routeClientId) && !cardNumber;
+  const clientId = autoCard ? undefined : routeClientId;
+  const onlyClientId = autoCard ? routeClientId : null;
   const [pieces, setPieces] = useState(null); // MagicArt[] | null while loading -- unscoped mode only
   const [cards, setCards] = useState(null); // MagicBusinessCard[] | null while loading -- unscoped mode only
   const [streetArt, setStreetArt] = useState(null); // StreetArt[] | null while loading -- unscoped mode only
@@ -460,11 +467,11 @@ export default function MagicCamera() {
     }
     api
       .getPublicMagicArt()
-      .then(setPieces)
+      .then((list) => setPieces(onlyClientId ? [] : list))
       .catch((err) => setLoadError(err.message));
     api
       .getPublicMagicCards()
-      .then(setCards)
+      .then((list) => setCards(onlyClientId ? list.filter((c) => c.clientId === onlyClientId) : list))
       .catch((err) => {
         // Defaults to [] rather than leaving `cards` null forever on
         // failure -- Magic Art alone should still work even if this
@@ -474,14 +481,14 @@ export default function MagicCamera() {
       });
     api
       .getPublicStreetArt()
-      .then(setStreetArt)
+      .then((list) => setStreetArt(onlyClientId ? [] : list))
       .catch((err) => {
         // Same reasoning as the cards fallback above -- Street Art is the
         // newest of the three, shouldn't block the other two if it fails.
         setLoadError(err.message);
         setStreetArt([]);
       });
-  }, [clientId, cardNumber]);
+  }, [clientId, cardNumber, onlyClientId]);
 
   useEffect(() => {
     return () => cleanup();
@@ -510,6 +517,16 @@ export default function MagicCamera() {
     handleStart();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId, scopedCard]);
+
+  // A person's own link (/magic-camera/<id> without ?card=) is a deliberate deep link like the scoped one above, so it also starts by
+  // itself -- as soon as that person's cards are loaded and at least one can be scanned.
+  useEffect(() => {
+    if (!onlyClientId || startedRef.current || !cards || !pieces || !streetArt) return;
+    if (getActiveTargets(pieces, cards, streetArt).length === 0) return;
+    startedRef.current = true;
+    handleStart();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onlyClientId, cards, pieces, streetArt]);
 
   // Builds the AR component buttons' local 3D positions -- separate from
   // handleStart (which only runs once) because `profile` (contact/social/
@@ -879,7 +896,7 @@ export default function MagicCamera() {
           // but another client's card should not display -- Magic Art /
           // Street Art pieces have no `clientId` at all (shared, admin
           // content) and are never affected by this check.
-          const isForeignCard = Boolean(!clientId && myClientId && target?.clientId && target.clientId !== myClientId);
+          const isForeignCard = Boolean(!clientId && !onlyClientId && myClientId && target?.clientId && target.clientId !== myClientId);
           if (worldMatrix !== null && isForeignCard) {
             entry.anchorGroup.visible = false;
             if (!foundFlags[targetIndex]) {
@@ -1459,6 +1476,10 @@ export default function MagicCamera() {
               View the normal profile instead
             </Link>
           </div>
+        )}
+
+        {!loadError && (stillLoading || (hasArt && status !== 'scanning' && status !== 'found' && status !== 'error')) && (
+          <CameraLoading text={stillLoading ? 'Starting camera…' : statusMessage || 'Starting camera…'} />
         )}
 
         {status === 'scanning' && (

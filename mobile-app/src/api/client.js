@@ -109,13 +109,14 @@ async function request(path, { method = 'GET', body, auth = true, form = false, 
   }
 
   let response;
+  const t0 = Date.now();
   try {
     response = await fetch(`${API_URL}${path}`, {
       method,
       headers,
       body: form ? body : body == null ? undefined : JSON.stringify(body),
     });
-  } catch {
+  } catch (e) {
     throw new Error(`Cannot reach the HuntsTAG API at ${API_URL}. Check EXPO_PUBLIC_API_URL and that the backend is running.`);
   }
 
@@ -190,6 +191,7 @@ export const api = {
   callerIdRequestOtp: () => request('/api/caller-id/otp/request', { method: 'POST', body: {} }),
   callerIdEnable: (otp) => request('/api/caller-id/enable', { method: 'POST', body: { otp } }),
   callerIdDisable: () => request('/api/caller-id/disable', { method: 'POST', body: {} }),
+  callerIdSetPopupStyle: (style) => request('/api/caller-id/popup-style', { method: 'POST', body: { style } }),
   callerIdEnroll: () => request('/api/caller-id/enroll', { method: 'POST', body: {} }),
   callerIdRevoke: () => request('/api/caller-id/revoke', { method: 'POST', body: {} }),
   forgotPassword: (loginEmail) => request('/api/auth/forgot-password', { method: 'POST', body: { loginEmail }, auth: false }),
@@ -233,6 +235,12 @@ export const api = {
   // ---- public (no login) ----
   // src (optional): how the page was reached -- 'nfc' | 'qr' | 'link' -- for the dashboard's tap breakdown.
   getPublicProfile: (clientId, cardNumber, src) => request(`/api/public/profile/${clientId}${qs({ card: cardNumber, src })}`, { auth: false }),
+  getPublicArCards: (clientId) => request(`/api/public/ar-cards/${clientId}`, { auth: false }),
+  getPublicMagicCard: (clientId, cardNumber) => request(`/api/public/magic-card/${clientId}${cardNumber ? `?card=${cardNumber}` : ''}`, { auth: false }),
+  getPublicArIcons: () => request('/api/public/ar-icons', { auth: false }),
+  getPublicArLayout: (clientId, cardNumber) => request(`/api/public/ar-layout/${clientId}${qs({ card: cardNumber })}`, { auth: false }),
+  getPublicMagicCards: () => request('/api/public/magic-cards', { auth: false }),
+  getPublicStreetArt: () => request('/api/public/street-art', { auth: false }),
   getPublicMagicArt: () => request('/api/public/magic-art', { auth: false }),
   // Street Art pieces on sale (same fields as Magic Art), the admin-editable page text, and the activity counters / hearts.
   getPublicStreetArtShop: () => request('/api/public/street-art/shop', { auth: false }),

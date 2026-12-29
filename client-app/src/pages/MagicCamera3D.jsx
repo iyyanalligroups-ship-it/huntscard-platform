@@ -1,4 +1,5 @@
 import { isIconTheme, pillClass, themeOf } from '../lib/magicThemes.js';
+import CameraLoading from '../components/CameraLoading.jsx';
 import { PillFace, pillVars, socialPlatformKey } from '../lib/brandIcons.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -564,6 +565,10 @@ export default function MagicCamera3D() {
               View the normal profile instead
             </Link>
           </div>
+        )}
+
+        {!loadError && (stillLoading || (hasArt && status !== 'scanning' && status !== 'found' && status !== 'error')) && (
+          <CameraLoading text={stillLoading ? 'Starting camera…' : statusMessage || 'Starting camera…'} />
         )}
 
         {status === 'scanning' && (

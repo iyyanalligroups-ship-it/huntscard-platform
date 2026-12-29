@@ -1237,7 +1237,7 @@ router.get('/magic-poster-page', async (req, res) => {
 // hardcode this list.
 router.get('/faq', async (req, res) => {
   try {
-    const entries = await FaqEntry.find({ active: true }).sort({ order: 1, createdAt: 1 }).select('question answer');
+    const entries = await FaqEntry.find({ active: true }).sort({ order: 1, createdAt: 1 }).select('question answer section');
     res.json(entries);
   } catch (err) {
     res.status(500).json({ error: err.message });

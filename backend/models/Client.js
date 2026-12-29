@@ -202,6 +202,8 @@ const ClientSchema = new mongoose.Schema(
     callerIdOptIn: { type: Boolean, default: false },
     callerIdVerifiedPhone: { type: String, default: null },
     callerIdOptInAt: { type: Date, default: null },
+    // How the incoming-call popup looks on this person's phone: 'classic' (compact card) or 'full' (tall panel). Set on the website or in the app.
+    callerIdPopupStyle: { type: String, enum: ['classic', 'full'], default: 'classic' },
     callerIdTid: { type: String, default: null }, // id of the lookup tokens this account has handed out; clearing it cancels them all
     callerIdOtpHash: { type: String, default: null },
     callerIdOtpExpiresAt: { type: Date, default: null },

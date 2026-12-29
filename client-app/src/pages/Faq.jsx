@@ -17,6 +17,18 @@ function FaqItem({ index, question, answer, defaultOpen = false }) {
   );
 }
 
+// Groups the list under its headings, in the order each heading first appears; questions with no heading come last.
+export function groupFaqs(list) {
+  const groups = [];
+  for (const item of list || []) {
+    const name = (item.section || '').trim();
+    let g = groups.find((x) => x.name === name);
+    if (!g) { g = { name, items: [] }; groups.push(g); }
+    g.items.push(item);
+  }
+  return [...groups.filter((g) => g.name), ...groups.filter((g) => !g.name)];
+}
+
 // Admin-managed now (see admin-app's Faq.jsx / backend's models/FaqEntry.js)
 // -- this used to be a hardcoded array here, edited by redeploying code.
 export default function Faq() {
@@ -43,9 +55,15 @@ export default function Faq() {
         {error && <div className="error-banner">{error}</div>}
         {faqs === null && !error && <p className="subtitle">Loading…</p>}
         {faqs?.length === 0 && <p className="subtitle">No questions posted yet.</p>}
-        {faqs?.map((item, i) => (
-          <FaqItem key={item._id} index={i} question={item.question} answer={item.answer} defaultOpen={i === 0} />
-        ))}
+        {(() => {
+          let n = 0;
+          return groupFaqs(faqs).map((g) => (
+            <section key={g.name || 'other'} aria-label={g.name || undefined}>
+              {g.name ? <h2 className="faq-group-title" style={{ margin: '28px 0 8px', fontSize: 20 }}>{g.name}</h2> : null}
+              {g.items.map((item) => { const i = n++; return <FaqItem key={item._id} index={i} question={item.question} answer={item.answer} defaultOpen={i === 0} />; })}
+            </section>
+          ));
+        })()}
       </div>
     </div>
   );

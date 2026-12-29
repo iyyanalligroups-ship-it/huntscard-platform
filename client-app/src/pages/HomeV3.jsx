@@ -17,6 +17,7 @@ import '../home-v3-unique.css';
 import '../home-v3-ar.css';
 import '../home-v3-plans.css';
 import '../home-v3-zing.css';
+import '../home-v3-callerid.css';
 import '../home-v3-dp.css';
 import '../home-v3-editions.css';
 import '../home-v3-backup.css';
@@ -326,13 +327,17 @@ export default function HomeV3() {
   const [aud, setAud] = useState(0);
   const [spot, setSpot] = useState(null); // 'zing' | 'ar' | 'magic' while a feature is being highlighted
   const [faqSignal, setFaqSignal] = useState({ id: null, n: 0 });
+  const [apkUrl, setApkUrl] = useState(''); // the Android app link the admin set in Admin > App Downloads
   const spotTimer = useRef(null);
   // FAQ shown on the homepage: the first 6, plus the Zing entry if the admin put it further down.
   const zingFaq = (faqs || []).find((f) => /zing/i.test(f.question));
   // Likewise the "How does AR work?" entry behind the AR section's "How AR works" button.
   const arFaq = (faqs || []).find((f) => /AR.*work|how.*AR/i.test(f.question));
   const firstSix = (faqs || []).slice(0, 6);
-  const shownFaqs = firstSix.concat([zingFaq, arFaq].filter((f, i, all) => f && !firstSix.includes(f) && all.indexOf(f) === i));
+  // the four HuntsTAG ID questions sit next to the caller ID section's promise, so they are always on the home page
+  const callerIdFaqs = ['What is HuntsTAG ID?', 'Do I need to install an app?', 'Whose details will I see?', "Can I see the caller's full profile?"]
+    .map((q) => (faqs || []).find((f) => f.question === q && /huntstag id/i.test(f.section || ''))).filter(Boolean);
+  const shownFaqs = firstSix.concat([zingFaq, arFaq, ...callerIdFaqs].filter((f, i, all) => f && !firstSix.includes(f) && all.indexOf(f) === i));
 
   // "What is Zing?": glide to the FAQ and open the Zing question (answer comes from the admin panel).
   function showZingFaq(e) {
@@ -431,6 +436,7 @@ export default function HomeV3() {
   useEffect(() => {
     api.listPlans().then((l) => setPlans(Array.isArray(l) ? l.slice(0, 6) : [])).catch(() => setPlans([]));
     api.getPublicFaq().then((l) => setFaqs(Array.isArray(l) ? l : [])).catch(() => setFaqs([]));
+    api.getSiteSettings().then((st) => setApkUrl(st?.appDownloads?.android?.url || '')).catch(() => {});
     api.getPublicMagicArt().then((l) => setPosters(Array.isArray(l) ? l.filter((p) => p.imageUrl && p.active).slice(0, 3) : [])).catch(() => setPosters([]));
   }, []);
 
@@ -627,6 +633,34 @@ export default function HomeV3() {
               <a href="#faq" className="hv3-btn hv3-btn-outline-dark" onClick={showZingFaq}>What is Zing?</a>
             </R>
           </div>
+        </div>
+      </Band>
+
+      {/* 3c. HUNTSTAG ID: caller identification between HuntsTAG users (needs the Android app) */}
+      <Band className="hv3-callerid" id="caller-id" label="HuntsTAG ID: know who is calling">
+        <div className="hv3-cid-grid">
+          <R>
+            <p className="hv3-cid-eye">New &middot; Premium &middot; HuntsTAG ID</p>
+            <h2 className="hv3-h2">Know who&rsquo;s calling.<span className="hv3-cid-accent">And what they do.</span></h2>
+            <p className="hv3-cid-lead">When one HuntsTAG user calls another, you see their name and business before you answer.</p>
+            <ul className="hv3-cid-points">
+              <li>Caller&rsquo;s name on the incoming call</li>
+              <li>Their business, shown with it</li>
+              <li>View Profile opens their HuntsTAG page</li>
+            </ul>
+            <a className="hv3-cid-btn" href={apkUrl || 'https://api.huntstag.com/uploads/app-downloads/HuntsTAG.apk'} download onClick={() => trackEvent('caller_id_download')}>Download Android App</a>
+            <p className="hv3-cid-note">Requires the HuntsTAG app. Works between HuntsTAG users.</p>
+          </R>
+          <R delay={100}>
+            <div className="hv3-cid-phone" role="img" aria-label="Sample incoming call showing the caller's name, business and a View Profile button">
+              <p className="hv3-cid-small">Incoming call &middot; HuntsTAG ID</p>
+              <div className="hv3-cid-avatar">PS</div>
+              <p className="hv3-cid-name">Priya Sharma</p>
+              <p className="hv3-cid-small">+91 98XXX XXXXX</p>
+              <div className="hv3-cid-card"><b>Your Studio</b><small>Designer</small><span className="hv3-cid-view">View Profile</span></div>
+              <div className="hv3-cid-actions" aria-hidden="true"><i>&#10005;</i><i>&#9990;</i></div>
+            </div>
+          </R>
         </div>
       </Band>
 

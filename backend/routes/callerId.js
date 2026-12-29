@@ -33,13 +33,14 @@ function openClientQuery(clientId) {
 // GET /api/caller-id/status -- is "show my name" on, and is the number on the account the one that was verified
 router.get('/status', requireAuth, async (req, res) => {
   try {
-    const client = await Client.findOne({ clientId: req.user.clientId }).select('phone callerIdOptIn callerIdVerifiedPhone');
+    const client = await Client.findOne({ clientId: req.user.clientId }).select('phone callerIdOptIn callerIdVerifiedPhone callerIdPopupStyle');
     if (!client) return res.status(404).json({ error: 'Account not found' });
     const phone = nationalNumber(client.phone);
     res.json({
       optIn: Boolean(client.callerIdOptIn && phone && client.callerIdVerifiedPhone === phone),
       phone: maskPhone(client.phone),
       hasPhone: Boolean(phone),
+      popupStyle: client.callerIdPopupStyle === 'full' ? 'full' : 'classic',
     });
   } catch (err) {
     res.status(500).json({ error: 'Could not read the caller ID setting' });
@@ -156,6 +157,19 @@ async function requireLookupToken(req, res, next) {
   }
 }
 
+// POST /api/caller-id/popup-style { style: 'classic' | 'full' } -- how the popup looks on this person's phone(s) when a member calls
+router.post('/popup-style', requireAuth, async (req, res) => {
+  try {
+    const style = req.body?.style;
+    if (style !== 'classic' && style !== 'full') return res.status(400).json({ error: 'style must be classic or full' });
+    const result = await Client.updateOne({ clientId: req.user.clientId }, { $set: { callerIdPopupStyle: style } });
+    if (!result.matchedCount) return res.status(404).json({ error: 'Account not found' });
+    res.json({ ok: true, popupStyle: style });
+  } catch (err) {
+    res.status(500).json({ error: 'Could not save the popup style' });
+  }
+});
+
 // POST /api/caller-id/lookup { number } -- the number goes in the body (not the URL) so it never lands in access logs.
 // { found: true, name, clientId } or { found: false } -- the same answer for "not registered" and "not showing their name".
 router.post('/lookup', requireLookupToken, lookupBurstLimit, lookupDayLimit, async (req, res) => {
@@ -163,7 +177,9 @@ router.post('/lookup', requireLookupToken, lookupBurstLimit, lookupDayLimit, asy
     const found = await findCaller(Client, req.body?.number);
     res.set('Cache-Control', 'no-store');
     if (!found || found.clientId === req.callerLookup.clientId) return res.json({ found: false });
-    res.json({ found: true, name: found.name, clientId: found.clientId });
+    // the popup look chosen by the person being called (the token's owner), so a change on the website applies to the next call
+    const me = await Client.findOne({ clientId: req.callerLookup.clientId }).select('callerIdPopupStyle');
+    res.json({ found: true, name: found.name, clientId: found.clientId, popupStyle: me?.callerIdPopupStyle === 'full' ? 'full' : 'classic' });
   } catch (err) {
     res.status(500).json({ error: 'Lookup failed' });
   }

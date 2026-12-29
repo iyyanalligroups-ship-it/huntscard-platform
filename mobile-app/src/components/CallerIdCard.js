@@ -1,9 +1,10 @@
-import { useCallback, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { api } from '../api/client.js';
 import { Button, Card, Field, Message, Pill, SectionTitle } from './ui.js';
-import { disableCallerIdOnDevice, enableCallerIdOnDevice, getCallerIdStatus, openDefaultAppsSettings, openOverlaySettings } from '../native/callerId.js';
+import { disableCallerIdOnDevice, enableCallerIdOnDevice, fixSetupItem, getCallerIdStatus, openAppInfo, openDefaultAppsSettings, previewPopup, setPopupStyle, setupChecklist } from '../native/callerId.js';
+import PopupPreview from './PopupPreview.js';
 import { colors } from '../theme/colors.js';
 
 // Settings card for Caller ID. Two independent switches:
@@ -23,6 +24,17 @@ export default function CallerIdCard() {
     getCallerIdStatus().then(setDevice).catch(() => setDevice(null));
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
+  // The look is also an account setting (the website can change it): when the two differ, this phone follows the account.
+  useEffect(() => {
+    if (account?.popupStyle && device?.supported && device.popupStyle && account.popupStyle !== device.popupStyle) {
+      setPopupStyle(account.popupStyle).then(() => getCallerIdStatus().then(setDevice)).catch(() => {});
+    }
+  }, [account?.popupStyle, device?.popupStyle, device?.supported]);
+  // Coming back from a settings page: show what changed.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') getCallerIdStatus().then(setDevice).catch(() => {}); });
+    return () => sub.remove();
+  }, []);
 
   async function run(key, fn) {
     setError(''); setNote(''); setBusy(key);
@@ -81,18 +93,41 @@ export default function CallerIdCard() {
         {device?.roleHeld && !device.configured ? <Text style={styles.dim}>Reconnecting… open this screen again in a moment.</Text> : null}
         {deviceOn
           ? <>
-            {device.overlay
-              ? <Text style={styles.dim}>The name also pops up over the call screen.</Text>
-              : <>
-                <Text style={styles.dim}>Right now the name only shows as a notification, which can sit behind the call screen. Allow "Display over other apps" for HuntsTAG to see it on top of the call.</Text>
-                <Button kind="secondary" title="Allow popup over the call screen" onPress={openOverlaySettings} />
-              </>}
             <Button kind="secondary" title={busy === 'device' ? 'Turning off…' : 'Turn off on this phone'} disabled={Boolean(busy)} onPress={disableDevice} />
             <Button kind="ghost" title="Change caller ID app (Android settings)" onPress={openDefaultAppsSettings} />
           </>
           : <Button title={busy === 'device' ? 'Working…' : 'Turn on for this phone'} disabled={Boolean(busy) || !device} onPress={enableDevice} />}
       </>}
     </View>
+
+    <View style={styles.block}>
+      <Text style={styles.name}>Popup layout on your phone</Text>
+      <Text style={styles.dim}>How a HuntsTAG member's name appears over an incoming call in the HuntsTAG Android app. Both have Call, Message and WhatsApp buttons. Full screen leaves the bottom free, so Answer and Decline always work.</Text>
+      <View style={styles.row}>
+        {[['classic', 'Classic popup', 'Small card at the top'], ['full', 'Full screen', 'Big panel with the avatar']].map(([key, title, sub]) => {
+          const picked = (account?.popupStyle || device?.popupStyle || 'classic') === key;
+          return <Pressable key={key} accessibilityRole="radio" accessibilityState={{ selected: picked }} onPress={() => { if (device?.supported) setPopupStyle(key).then(() => getCallerIdStatus().then(setDevice)).catch(() => {}); api.callerIdSetPopupStyle(key).then(() => setAccount((a) => (a ? { ...a, popupStyle: key } : a))).catch(() => {}); }} style={[styles.styleTile, picked && styles.styleTileOn]}>
+            <View style={{ alignItems: 'center', paddingVertical: 6 }}><PopupPreview kind={key} /></View>
+            <Text style={styles.itemName}>{picked ? '● ' : '○ '}{title}</Text>
+            <Text style={styles.dim}>{sub}</Text>
+          </Pressable>;
+        })}
+      </View>
+      {device?.supported ? <Button kind="secondary" title="Preview this style" onPress={() => previewPopup().then((ok) => { if (!ok) setError('Allow "Display over other apps" first (see the checklist below).'); else setError(''); }).catch(() => {})} /> : <Text style={styles.dim}>The popup itself appears in the installed HuntsTAG Android app. Your choice is saved to your account and applied there.</Text>}
+    </View>
+
+    {device?.supported ? <View style={styles.block}>
+      <Text style={styles.name}>Setup checklist</Text>
+      <Text style={styles.dim}>Caller ID only works when all of these are allowed. Tap Fix to open the right Android page, switch it on, then come back.</Text>
+      {setupChecklist(device).map((item) => <View key={item.key} style={styles.item}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <View style={styles.row}><Text style={styles.itemName}>{item.label}</Text>{item.ok === null ? null : <Pill tone={item.ok ? 'cyan' : 'danger'}>{item.ok ? '✓' : '✕'}</Pill>}</View>
+          {!item.ok ? <Text style={styles.dim}>{item.why}</Text> : null}
+        </View>
+        {item.ok === true ? null : <Button compact kind={item.ok === false ? 'primary' : 'secondary'} title={item.ok === null ? 'Open' : 'Fix'} onPress={() => fixSetupItem(item.key).then(() => getCallerIdStatus().then(setDevice)).catch(() => {})} />}
+      </View>)}
+      <Button kind="ghost" title="Open HuntsTAG App info" onPress={openAppInfo} />
+    </View> : null}
   </Card>;
 }
 
@@ -100,5 +135,9 @@ const styles = StyleSheet.create({
   block: { gap: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.panelBorder },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   name: { color: colors.text, fontWeight: '800', flex: 1 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
+  itemName: { color: colors.text, fontWeight: '700', flexShrink: 1 },
   dim: { color: colors.textDim, fontSize: 13, lineHeight: 19 },
+  styleTile: { flex: 1, gap: 4, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.panelBorder },
+  styleTileOn: { borderColor: colors.holoCyan, borderWidth: 2 },
 });

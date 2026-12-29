@@ -1,13 +1,22 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import gsap from 'gsap';
 import { ArrowRight, BadgeCheck, Box, Gamepad2, ScanLine, Sparkles } from 'lucide-react';
 import { api, API_URL } from '../api.js';
 import ArView from './ArView.jsx';
+import CameraLoading from '../components/CameraLoading.jsx';
 import './PublicProfile.css';
 
 // Opt-in alternative tracking engine (mind-ar, whole-card tracking instead of QR-corner POSIT)
 const ArViewMindAR = lazy(() => import('./ArViewMindAR.jsx'));
+// Starts downloading the (large) tracking engine and the Magic Camera page before they are asked for, so choosing one is quick.
+let warmed = false;
+function warmCameraPages() {
+  if (warmed) return;
+  warmed = true;
+  import('./ArViewMindAR.jsx').catch(() => { warmed = false; });
+  import('./MagicCamera.jsx').catch(() => {});
+}
 
 class ArEngineErrorBoundary extends Component {
   state = { error: null };
@@ -317,6 +326,7 @@ export default function PublicProfile() {
   const useMindAR = isArMode && searchParams.get('engine') !== 'qr';
   const cardNumber = searchParams.get('card') || undefined;
   const [arChoice, setArChoice] = useState(null);
+  const navigate = useNavigate();
 
   // Exchange contact state
   const [showExchange, setShowExchange] = useState(false);
@@ -455,6 +465,9 @@ export default function PublicProfile() {
     );
   }, [activeTab]);
 
+  // The "AR or Magic Camera" choice is on screen: the person is about to open a camera, so start fetching both now.
+  useEffect(() => { if (isArMode) warmCameraPages(); }, [isArMode]);
+
   useEffect(() => {
     if (!isArMode || arChoice) return;
     const ctx = gsap.context(() => {
@@ -483,7 +496,8 @@ export default function PublicProfile() {
     event.preventDefault();
     const link = event.currentTarget;
     const destination = link.href;
-    gsap.timeline({ onComplete: () => window.location.assign(destination) })
+    // Moves inside the app (no full page reload), which is much quicker than reloading the whole site, especially in the phone app.
+    gsap.timeline({ onComplete: () => { try { navigate(`${link.pathname}${link.search}`); } catch { window.location.assign(destination); } } })
       .to(link, { scale: 0.94, duration: 0.1, ease: 'power2.in' })
       .to(link, { scale: 1, duration: 0.18, ease: 'back.out(2)' });
   }
@@ -547,7 +561,7 @@ export default function PublicProfile() {
   if (useMindAR) {
     return (
       <ArEngineErrorBoundary clientId={clientId}>
-        <Suspense fallback={<div style={{ position: 'fixed', inset: 0, background: '#000' }} />}>
+        <Suspense fallback={<CameraLoading text="Starting camera…" background="#000" />}>
           <ArViewMindAR clientId={clientId} cardNumber={cardNumber} />
         </Suspense>
       </ArEngineErrorBoundary>
@@ -806,10 +820,11 @@ export default function PublicProfile() {
             <div className="ht-action-chips">
               {profile.arEnabled && (
                 <a
-                  href={`/c/${clientId}?ar=1`}
+                  href={`/c/${clientId}?ar=1${cardNumber ? `&card=${encodeURIComponent(cardNumber)}` : ""}`} /* keeps the tapped card, or the Magic Camera falls back to card 1 */
                   className="ht-ar-launcher-btn"
                   title="Launch HuntsTAG 3D AR experience"
                   onClick={handleArLauncherClick}
+                  onPointerDown={warmCameraPages}
                 >
                   <Box size={15} />
                   <span>Explore 3D AR</span>

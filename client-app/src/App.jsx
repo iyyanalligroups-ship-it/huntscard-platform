@@ -1,6 +1,7 @@
 import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import { isLoggedIn } from './api.js';
+import CameraLoading from './components/CameraLoading.jsx';
 import { trackPageView } from './analytics.js';
 import ActivityTracker from './components/ActivityTracker.jsx';
 import PublicLayout from './components/PublicLayout.jsx';
@@ -300,7 +301,7 @@ export default function App() {
         element={
           <CameraShell title="Magic Camera">
             <MagicCameraErrorBoundary>
-            <Suspense fallback={<p className="subtitle">Loading…</p>}>
+            <Suspense fallback={<CameraLoading text="Starting camera…" background="#000" />}>
               <MagicCamera />
             </Suspense>
           </MagicCameraErrorBoundary>
@@ -317,7 +318,7 @@ export default function App() {
         element={
           <CameraShell title="Magic Camera">
             <MagicCameraErrorBoundary>
-            <Suspense fallback={<p className="subtitle">Loading…</p>}>
+            <Suspense fallback={<CameraLoading text="Starting camera…" background="#000" />}>
               <MagicCamera />
             </Suspense>
           </MagicCameraErrorBoundary>
@@ -334,7 +335,7 @@ export default function App() {
         element={
           <CameraShell title="Magic Camera 3D">
             <MagicCameraErrorBoundary>
-            <Suspense fallback={<p className="subtitle">Loading…</p>}>
+            <Suspense fallback={<CameraLoading text="Starting camera…" background="#000" />}>
               <MagicCamera3D />
             </Suspense>
           </MagicCameraErrorBoundary>
@@ -346,7 +347,7 @@ export default function App() {
         element={
           <CameraShell title="Magic Camera 3D">
             <MagicCameraErrorBoundary>
-            <Suspense fallback={<p className="subtitle">Loading…</p>}>
+            <Suspense fallback={<CameraLoading text="Starting camera…" background="#000" />}>
               <MagicCamera3D />
             </Suspense>
           </MagicCameraErrorBoundary>

@@ -11,6 +11,7 @@ import com.facebook.react.ReactHost
 import com.facebook.react.common.ReleaseLevel
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint
 
+import com.mobileapp.ar.HuntsArPackage
 import com.mobileapp.callerid.CallerIdPackage
 import com.mobileapp.devicesafety.DeviceSafetyPackage
 import com.mobileapp.zing.ZingPackage
@@ -29,6 +30,7 @@ class MainApplication : Application(), ReactApplication {
           add(DeviceSafetyPackage())
           add(ZingPackage())
           add(CallerIdPackage())
+          add(HuntsArPackage())
         }
     )
   }

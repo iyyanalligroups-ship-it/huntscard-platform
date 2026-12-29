@@ -263,6 +263,11 @@ export const api = {
   unpauseMyCard: (cardNumber) => request(`/api/profile/cards/${cardNumber}/unpause`, { method: 'POST' }),
   updateProfile: (updates) => request('/api/profile/me', { method: 'PUT', body: updates }),
   // DPDP: accept the Privacy Policy (banner for existing accounts), withdraw consent (deletes the account)
+  callerIdStatus: () => request('/api/caller-id/status'),
+  callerIdRequestOtp: () => request('/api/caller-id/otp/request', { method: 'POST', body: {} }),
+  callerIdEnable: (otp) => request('/api/caller-id/enable', { method: 'POST', body: { otp } }),
+  callerIdDisable: () => request('/api/caller-id/disable', { method: 'POST', body: {} }),
+  callerIdSetPopupStyle: (style) => request('/api/caller-id/popup-style', { method: 'POST', body: { style } }),
   acceptPrivacy: () => request('/api/profile/accept-privacy', { method: 'POST', body: { confirmedAdult: true } }),
   withdrawConsent: (password) => request('/api/profile/withdraw-consent', { method: 'POST', body: { password } }),
 

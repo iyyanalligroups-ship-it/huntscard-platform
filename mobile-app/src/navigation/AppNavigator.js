@@ -50,7 +50,11 @@ import DeviceSafetyCheckScreen from '../screens/DeviceSafetyCheckScreen.js';
 import PublicProfileScreen from '../screens/PublicProfileScreen.js';
 import OpenCardScreen from '../screens/OpenCardScreen.js';
 import MenuScreen from '../screens/MenuScreen.js';
-import { ArExperienceScreen, MagicCamera3DScreen, MagicCameraScreen } from '../screens/WebExperienceScreen.js';
+import { MagicCamera3DScreen, MagicCameraScreen } from '../screens/WebExperienceScreen.js';
+import ArCameraScreen, { MagicCameraNativeScreen } from '../screens/ArCameraScreen.js';
+
+// A person's own Magic Camera (clientId given) is the native camera that recognises all their cards; the open gallery keeps the web page for now.
+function MagicCameraRoute(props) { return <MagicCameraNativeScreen {...props} />; }
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -212,14 +216,15 @@ const sharedPages = <>
   <Stack.Screen name="Chat Support" component={ChatScreen} />
   <Stack.Screen name="Card" component={PublicProfileScreen} options={{ title: 'HuntsTAG Card' }} />
   <Stack.Screen name="Open a Card" component={OpenCardScreen} />
-  <Stack.Screen name="Magic Camera" component={MagicCameraScreen} />
+  <Stack.Screen name="Magic Camera" component={MagicCameraRoute} />
   <Stack.Screen name="Magic Camera 3D" component={MagicCamera3DScreen} />
-  <Stack.Screen name="AR Experience" component={ArExperienceScreen} options={{ title: 'HuntsAR World' }} />
+  <Stack.Screen name="AR Experience" component={ArCameraScreen} options={{ title: 'HuntsAR World' }} />
 </>;
 
 const linking = {
   prefixes: [WEB_URL, 'huntstag://'],
-  config: { screens: { Card: 'c/:clientId' } },
+  // huntstag://zing and huntstag://settings let the website's setup prompts open these screens in the app.
+  config: { screens: { Card: 'c/:clientId', 'Zing Configure': 'zing', Settings: 'settings' } },
 };
 
 export default function AppNavigator() {

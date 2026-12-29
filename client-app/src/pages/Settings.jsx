@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { api } from '../api.js';
+import CallerIdCard from '../components/CallerIdCard.jsx';
+import SetupStatus from '../components/SetupStatus.jsx';
 import { validateNewPassword, MIN_PASSWORD_LENGTH } from '../utils/passwordRules.js';
 
 export default function Settings() {
@@ -120,7 +122,10 @@ export default function Settings() {
         </div>
       )}
 
-      <form className="card" onSubmit={handleSubmit}>
+      <CallerIdCard variant="card" />
+      <SetupStatus />
+
+      <form className="card" style={{ marginTop: 20 }} onSubmit={handleSubmit}>
         <div className="field">
           <label htmlFor="currentPassword">Current password</label>
           <div className="password-input-wrap">

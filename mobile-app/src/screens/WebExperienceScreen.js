@@ -12,7 +12,29 @@ import { colors } from '../theme/colors.js';
 // camera feed -- logic that exists, is tuned, and is shared with the website --
 // so the app loads the very same pages in a camera-enabled WebView instead of
 // maintaining a second AR pipeline that could drift from it.
+// Run inside the page before it loads: tells the app how the camera is doing ('ready' = a camera video is playing, 'own' = the page shows
+// its own loading message, 'none' = black so far), so the app can keep "Starting camera…" up until a live picture is on screen.
+const CAMERA_WATCH = `(function () {
+  var post = function (m) { try { window.ReactNativeWebView.postMessage(JSON.stringify(m)); } catch (e) {} };
+  var last = '';
+  setInterval(function () {
+    var state = 'none', vids = document.querySelectorAll('video');
+    for (var i = 0; i < vids.length; i++) {
+      var v = vids[i];
+      if (v.srcObject && v.videoWidth > 0 && v.readyState >= 2 && !v.paused && v.currentTime > 0.2) { state = 'ready'; break; }
+    }
+    if (state === 'none') {
+      var txt = (document.body && document.body.innerText) || '';
+      if (/Starting camera|Preparing|Compiling|Loading/i.test(txt)) state = 'own';
+    }
+    if (state !== last) { last = state; post({ type: 'cam', state: state }); }
+  }, 400);
+})(); true;`;
+
 function WebExperience({ path, navigation }) {
+  const [camState, setCamState] = useState('none');
+  const [camTimeout, setCamTimeout] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setCamTimeout(true), 30000); return () => clearTimeout(t); }, []);
   const [permission, setPermission] = useState('checking');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -55,12 +77,15 @@ function WebExperience({ path, navigation }) {
       mediaCapturePermissionGrantType="grant"
       allowsFullscreenVideo
       setSupportMultipleWindows={false}
+      injectedJavaScriptBeforeContentLoaded={CAMERA_WATCH}
+      onMessage={(e) => { try { const m = JSON.parse(e.nativeEvent.data); if (m.type === 'cam') setCamState(m.state); } catch { /* not ours */ } }}
+      onLoadStart={() => setCamState('none')}
       onNavigationStateChange={(state) => { canGoBack.current = state.canGoBack; }}
       onLoadEnd={() => setLoading(false)}
       onError={(event) => { setLoading(false); setError(event.nativeEvent.description || 'Could not load the experience.'); }}
       onHttpError={(event) => { setLoading(false); setError(`The page returned an error (${event.nativeEvent.statusCode}).`); }}
     />
-    {loading ? <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none"><ActivityIndicator color={colors.holoCyan} /><Text style={styles.text}>Starting camera…</Text></View> : null}
+    {loading || (camState === 'none' && !camTimeout) ? <View style={[StyleSheet.absoluteFill, styles.center, !loading && { backgroundColor: 'transparent' }]} pointerEvents="none"><ActivityIndicator color={colors.holoCyan} /><Text style={styles.text}>Starting camera…</Text></View> : null}
     {error ? <View style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: colors.space }]}>
       <Text style={styles.title}>Couldn't open the experience</Text><Text style={styles.text}>{error}</Text>
       <Text style={styles.text}>Check that EXPO_PUBLIC_WEB_URL points at the running website ({WEB_URL}).</Text>

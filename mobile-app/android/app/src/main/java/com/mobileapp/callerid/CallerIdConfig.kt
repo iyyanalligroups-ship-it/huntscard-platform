@@ -17,6 +17,15 @@ object CallerIdConfig {
       .putBoolean("tokenInvalid", false).apply()
   }
 
+  // The look of the popup is a setting of this phone, not of the account, so it survives logging out.
+  fun popupStyle(context: Context): String =
+    context.getSharedPreferences("caller_id_prefs", Context.MODE_PRIVATE).getString("popupStyle", CallerIdOverlay.STYLE_CLASSIC) ?: CallerIdOverlay.STYLE_CLASSIC
+
+  fun setPopupStyle(context: Context, style: String) {
+    val value = if (style == CallerIdOverlay.STYLE_FULL) CallerIdOverlay.STYLE_FULL else CallerIdOverlay.STYLE_CLASSIC
+    context.getSharedPreferences("caller_id_prefs", Context.MODE_PRIVATE).edit().putString("popupStyle", value).apply()
+  }
+
   fun clear(context: Context) {
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().clear().apply()
   }

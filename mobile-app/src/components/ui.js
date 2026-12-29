@@ -1,27 +1,68 @@
-import { useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Dimensions, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import SafeImage from './SafeImage.js';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Glyph } from './Glyph.js';
 import { recordTap } from '../lib/activityTracker.js';
 import { colors, radius } from '../theme/colors.js';
 
+// Android phones where the window does NOT shrink when the keyboard opens (edge-to-edge, e.g. Expo Go) leave the lower half of the
+// screen under the keyboard, so a button there cannot be touched. This adds room at the bottom and scrolls the focused field above the
+// keyboard. When the window does shrink (adjustResize), nothing is added.
+function useKeyboardRoom(externalRef) {
+  const inner = useRef(null);
+  const ref = externalRef || inner;
+  const [pad, setPad] = useState(0);
+  const viewH = useRef(0);
+  const baseH = useRef(0);
+  const offset = useRef(0);
+  const kbH = useRef(0);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return undefined;
+    const show = Keyboard.addListener('keyboardDidShow', (e) => {
+      const h = e.endCoordinates?.height || 0;
+      kbH.current = h;
+      const shrunk = baseH.current > 0 && viewH.current < baseH.current - h * 0.5;
+      if (shrunk) return;
+      setPad(h);
+      setTimeout(() => {
+        try {
+          const input = TextInput.State.currentlyFocusedInput?.();
+          input?.measureInWindow?.((x, y, w, hh) => {
+            const keyboardTop = Dimensions.get('window').height - h;
+            const over = y + hh - (keyboardTop - 150); // keep the field and the button under it in view
+            if (over > 0 && ref.current?.scrollTo) ref.current.scrollTo({ y: offset.current + over, animated: true });
+          });
+        } catch { /* best effort */ }
+      }, 60);
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => { kbH.current = 0; setPad(0); });
+    return () => { show.remove(); hide.remove(); };
+  }, [ref]);
+  return {
+    ref, pad,
+    onLayout: (e) => { viewH.current = e.nativeEvent.layout.height; if (!kbH.current) baseH.current = viewH.current; },
+    onScroll: (e) => { offset.current = e.nativeEvent.contentOffset.y; },
+  };
+}
+
 // onEndReached fires when the user scrolls within ~300px of the bottom (infinite scroll).
 // keyboardTaps: 'handled' (default) lets a button press work while the keyboard is open; 'always' also never spends the first tap closing the keyboard.
-export function Screen({ children, refreshing, onRefresh, onEndReached, contentStyle, scroll = true, scrollEnabled = true, scrollRef, keyboardTaps = 'handled' }) {
+export function Screen({ children, refreshing, onRefresh, onEndReached, contentStyle, scroll = true, scrollEnabled = true, scrollRef, keyboardTaps = 'handled', keyboardDismiss }) {
+  const kb = useKeyboardRoom(scrollRef);
   if (!scroll) return <SafeAreaView style={styles.safe} edges={[]}>{children}</SafeAreaView>;
   return (
     <SafeAreaView style={styles.safe} edges={[]}>
       <ScrollView
-        ref={scrollRef}
+        ref={kb.ref}
+        onLayout={kb.onLayout}
+        onScroll={(e) => { kb.onScroll(e); if (onEndReached) { const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent; if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 300) onEndReached(); } }}
         style={styles.safe}
-        contentContainerStyle={[styles.screen, contentStyle]}
+        contentContainerStyle={[styles.screen, contentStyle, kb.pad ? { paddingBottom: kb.pad + 24 } : null]}
         keyboardShouldPersistTaps={keyboardTaps}
+        keyboardDismissMode={keyboardDismiss}
         scrollEnabled={scrollEnabled}
         scrollEventThrottle={200}
-        onScroll={onEndReached ? ({ nativeEvent: { layoutMeasurement, contentOffset, contentSize } }) => {
-          if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 300) onEndReached();
-        } : undefined}
         refreshControl={onRefresh ? <RefreshControl refreshing={Boolean(refreshing)} onRefresh={onRefresh} tintColor={colors.holoCyan} colors={[colors.holoCyan]} /> : undefined}
       >
         {children}

@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { Monitor, Moon, Sun } from 'lucide-react';
 import { api, clearSession, getImpersonatedBy } from '../api.js';
 import PrivacyConsentBanner from './PrivacyConsentBanner.jsx';
+import CallerIdCard from './CallerIdCard.jsx';
 
 /* Inline SVG icons -- no icon library dependency, keeps the bundle lean. */
 const ICONS = {
@@ -483,6 +484,7 @@ export default function Layout() {
         )}
         <div className={`${isWideColumn ? 'dash-content' : isEdgeToEdge ? 'dash-content-full' : 'page-shell'} dash-route-view ${routeClass}`}>
           <PrivacyConsentBanner />
+          <CallerIdCard variant="banner" />
           <Outlet />
         </div>
       </main>

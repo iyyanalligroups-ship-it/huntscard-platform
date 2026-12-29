@@ -9,6 +9,25 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { VIDEO_BASE_FRACTION, MODEL_IMAGE_BASE_FRACTION, cardAspectFor } from '../lib/arProjection.js';
 import { buildArTargetImageEl } from '../lib/arTargetImage.js';
 import { arLinkValue } from '../lib/arLink.js';
+import { buildCacheKey, getCachedBuffer, setCachedBuffer } from '../lib/mindCache.js';
+
+// A short fingerprint of what a tracking target image looks like (its size plus a 96x96 thumbnail's pixels), so the compiled tracking
+// data can be kept on the phone and re-used the next time the same card is opened. Any change to the card's picture or layout changes it.
+// null when the image cannot be read (then the data is simply compiled every time, as before).
+function imageFingerprint(img) {
+  try {
+    const c = document.createElement('canvas');
+    c.width = 96; c.height = 96;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, 96, 96);
+    const px = ctx.getImageData(0, 0, 96, 96).data;
+    let h = 2166136261;
+    for (let i = 0; i < px.length; i++) { h ^= px[i]; h = Math.imul(h, 16777619); }
+    return `${img.naturalWidth || img.width}x${img.naturalHeight || img.height}:${(h >>> 0).toString(36)}`;
+  } catch {
+    return null;
+  }
+}
 import { ThemedPill, ThemedSocial } from '../components/ThemedArPill.jsx';
 import { isIconTheme, themeOf } from '../lib/magicThemes.js';
 
@@ -140,6 +159,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
   const [visible, setVisible] = useState(false);
   const [socialMenuOpen, setSocialMenuOpen] = useState(false);
   const [pillScreens, setPillScreens] = useState([]);
+  const [prepText, setPrepText] = useState('Starting camera...'); // what the loading overlay says; '' once tracking is running
 
   const containerRef = useRef(null);
   const videoRef = useRef(null);
@@ -235,32 +255,9 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
   }, [profile, layout]);
 
   async function start() {
-    // Every card this client has gets its own tracking target, so the scan can tell WHICH card is in front of the camera and use that card's
-    // own saved layout -- no ?card= needed in the link. A link that names a card (?card=N) keeps tracking just that one.
-    const cardsData = [{ n: Number(cardNumber) || 1, qrCard: cardNumber, profile, layout }];
-    if (!cardNumber) {
-      try {
-        const nums = await api.getPublicArCards(clientId);
-        const others = (Array.isArray(nums) ? nums : []).filter((n) => n !== 1);
-        const extra = await Promise.all(
-          others.map((n) =>
-            Promise.all([api.getPublicProfile(clientId, n, undefined, true), api.getPublicArLayout(clientId, n)])
-              .then(([p, l]) => ({ n, qrCard: n, profile: p, layout: l }))
-              .catch(() => null)
-          )
-        );
-        extra.forEach((e) => { if (e && !e.profile?.paused) cardsData.push(e); });
-      } catch {
-        // just the one card, as before
-      }
-    }
-    const targetImgs = [];
-    for (const c of cardsData) targetImgs.push(await buildArTargetImageEl(c.profile, c.layout, c.qrCard));
-
-    const compiler = new Compiler();
-    await compiler.compileImageTargets(targetImgs, () => {});
-    const buffer = compiler.exportData();
-
+    // The camera comes on FIRST so the person sees themselves straight away, with a progress line over it while the tracking data is
+    // prepared (this used to be a black screen for as long as that took).
+    setPrepText('Starting camera...');
     let stream;
     try {
       // width/height `ideal` (not `exact`/`min`) -- still falls back
@@ -293,6 +290,45 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
       };
     });
     await video.play();
+    setPrepText('Preparing tracking data...');
+
+    // Every card this client has gets its own tracking target, so the scan can tell WHICH card is in front of the camera and use that card's
+    // own saved layout -- no ?card= needed in the link. A link that names a card (?card=N) keeps tracking just that one.
+    const cardsData = [{ n: Number(cardNumber) || 1, qrCard: cardNumber, profile, layout }];
+    if (!cardNumber) {
+      try {
+        const nums = await api.getPublicArCards(clientId);
+        const others = (Array.isArray(nums) ? nums : []).filter((n) => n !== 1);
+        const extra = await Promise.all(
+          others.map((n) =>
+            Promise.all([api.getPublicProfile(clientId, n, undefined, true), api.getPublicArLayout(clientId, n)])
+              .then(([p, l]) => ({ n, qrCard: n, profile: p, layout: l }))
+              .catch(() => null)
+          )
+        );
+        extra.forEach((e) => { if (e && !e.profile?.paused) cardsData.push(e); });
+      } catch {
+        // just the one card, as before
+      }
+    }
+    const targetImgs = [];
+    for (const c of cardsData) targetImgs.push(await buildArTargetImageEl(c.profile, c.layout, c.qrCard));
+
+    // Compiling is the slowest step (seconds on a phone). The result only depends on the target pictures, so keep it and skip the work
+    // next time the same card is opened.
+    const prints = targetImgs.map(imageFingerprint);
+    const cacheKey = prints.every(Boolean) ? buildCacheKey(prints, 'ar-view-v1') : null;
+    let buffer = cacheKey ? await getCachedBuffer(cacheKey) : null;
+    if (buffer) {
+      setPrepText('Loading tracking data...');
+    } else {
+      const compiler = new Compiler();
+      setPrepText('Compiling tracking data... 0%');
+      await compiler.compileImageTargets(targetImgs, (percent) => setPrepText(`Compiling tracking data... ${Math.round(percent)}%`));
+      buffer = compiler.exportData();
+      if (cacheKey) setCachedBuffer(cacheKey, buffer).catch(() => {});
+    }
+
 
     const canvas = canvasRef.current;
     // The canvas must have the CAMERA FRAME's own shape: the tracker's projection matrix is built for that frame, and the page shows the
@@ -757,6 +793,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
       rafRef.current = requestAnimationFrame(renderLoop);
     }
     renderLoop();
+    setPrepText('');
   }
 
   function applyTransform(obj, rotX, rotY, rotZ, scaleOverride) {
@@ -822,7 +859,15 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
         </div>
       )}
 
-      {!visible && !cameraError && !loadError && (
+      {prepText && !cameraError && !loadError && (
+        <div style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, background: 'rgba(0,0,0,0.35)', color: '#fff', zIndex: 12, pointerEvents: 'none' }}>
+          <style>{'@keyframes arSpin { to { transform: rotate(360deg); } }'}</style>
+          <div style={{ width: 64, height: 64, borderRadius: '50%', border: '4px solid rgba(255,255,255,0.25)', borderTopColor: '#fff', animation: 'arSpin 0.9s linear infinite' }} />
+          <div style={{ fontSize: 14, fontWeight: 600, textShadow: '0 1px 4px rgba(0,0,0,0.7)' }}>{prepText}</div>
+        </div>
+      )}
+
+      {!prepText && !visible && !cameraError && !loadError && (
         <div style={{ position: 'fixed', bottom: 40, left: '50%', transform: 'translateX(-50%)', background: 'rgba(0,0,0,0.6)', color: '#fff', padding: '10px 18px', borderRadius: 999, fontSize: 13, fontWeight: 600, textAlign: 'center', zIndex: 10 }}>
           Point your camera at the HuntsTAG QR code
         </div>

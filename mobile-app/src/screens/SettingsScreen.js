@@ -5,6 +5,7 @@ import { api } from '../api/client.js';
 import { useAuth } from '../auth/AuthContext.js';
 import { Button, Card, Field, Loading, Message, PasswordField, Pill, Screen, SectionTitle, SelectField, Title } from '../components/ui.js';
 import CallerIdCard from '../components/CallerIdCard.js';
+import PermissionsCard from '../components/PermissionsCard.js';
 import { colors } from '../theme/colors.js';
 
 function confirm(title, message, confirmLabel, onConfirm) {
@@ -102,6 +103,8 @@ export default function SettingsScreen() {
 
   return <Screen refreshing={false} onRefresh={load}>
     <Title subtitle="Change your password whenever you like.">Settings</Title>
+    <PermissionsCard />
+    <CallerIdCard />
     <Card style={{ gap: 14 }}>
       <SectionTitle>Change password</SectionTitle>
       <Message>{error}</Message>
@@ -132,8 +135,6 @@ export default function SettingsScreen() {
           onPress={() => (card.active ? confirm(`Deactivate card #${card.cardNumber}?`, 'Anyone who taps or scans THIS specific physical card will see a "card deactivated" message until you turn it back on.', 'Deactivate', () => toggleCard(card)) : toggleCard(card))} />
       </View>)}
     </Card> : null}
-
-    <CallerIdCard />
 
     <Card style={{ gap: 10 }}>
       <SectionTitle>Privacy & consent</SectionTitle>

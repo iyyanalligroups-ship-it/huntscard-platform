@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Share, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, AppState, Share, StyleSheet, Switch, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as SecureStore from 'expo-secure-store';
 import QRCode from 'react-native-qrcode-svg';
 import { api, WEB_URL } from '../api/client.js';
+import PermissionsCard from '../components/PermissionsCard.js';
 import { Button, Card, Loading, Message, Screen, SelectField, Title } from '../components/ui.js';
 import { getZingStatus, openNfcSettings, startZing, stopZing, zingLink, zingSupported } from '../native/zing.js';
 import { colors } from '../theme/colors.js';
@@ -23,6 +24,7 @@ export default function ZingConfigureScreen({ navigation }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const openRef = useRef(false); // the screen is focused
+  const askedRef = useRef(false); // the "turn on NFC" popup was shown during this visit
 
   useEffect(() => {
     Promise.all([api.getProfile(), api.getMyCards().catch(() => []), SecureStore.getItemAsync(PREF_KEY).catch(() => null)])
@@ -55,10 +57,23 @@ export default function ZingConfigureScreen({ navigation }) {
 
   useFocusEffect(useCallback(() => {
     openRef.current = true;
+    askedRef.current = false;
     refreshStatus();
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') refreshStatus(); }); // back from NFC settings
     return () => { openRef.current = false; sub.remove(); stopZing().catch(() => {}); setSharing(false); };
   }, [refreshStatus]));
+
+  // Tap to share needs NFC. If it is off, ask right away (once per visit) instead of leaving a message to be found.
+  useEffect(() => {
+    if (!zingSupported || !status || askedRef.current || !openRef.current || !profile?.zingEnabled) return;
+    if (status.hasNfc && status.hasHce && !status.enabled) {
+      askedRef.current = true;
+      Alert.alert('Turn on NFC', 'Tap to share needs NFC. Turn it on now? You will come back here afterwards.', [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Open NFC settings', onPress: openNfcSettings },
+      ]);
+    }
+  }, [status, profile?.zingEnabled]);
 
   // (Re)start or stop whenever the switch, the chosen card, or NFC availability changes while the screen is open.
   useEffect(() => {
@@ -102,6 +117,21 @@ export default function ZingConfigureScreen({ navigation }) {
       <Button kind="secondary" title="Open NFC settings" onPress={openNfcSettings} />
     </Card> : null}
 
+    <PermissionsCard title="Permissions" hint="Allowed or not allowed on this phone. Tap Allow to get Android's popup." />
+    {zingSupported && status ? <Card style={{ gap: 8 }}>
+      <Text style={styles.h2}>Setup checklist</Text>
+      {[
+        { ok: status.hasNfc && status.hasHce, label: 'This phone can share by tapping (NFC)' },
+        { ok: status.enabled, label: 'NFC is turned on', fix: !status.enabled && status.hasNfc ? { title: 'Open NFC settings', onPress: openNfcSettings } : null },
+        { ok: on, label: 'Tap to share is switched on (below)' },
+      ].map((item) => <View key={item.label} style={styles.checkRow}>
+        <Text style={[styles.check, { color: item.ok ? colors.holoCyan : colors.danger }]}>{item.ok ? '✓' : '✕'}</Text>
+        <Text style={[styles.body, { flex: 1 }]}>{item.label}</Text>
+        {!item.ok && item.fix ? <Button compact kind="secondary" title={item.fix.title} onPress={item.fix.onPress} /> : null}
+      </View>)}
+      <Text style={styles.dim}>Also keep this screen open and both phones unlocked while you tap.</Text>
+    </Card> : null}
+
     <Card style={{ gap: 12 }}>
       <View style={styles.switchRow}>
         <View style={{ flex: 1, gap: 2 }}>
@@ -132,6 +162,8 @@ export default function ZingConfigureScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  check: { fontWeight: '900', fontSize: 16, width: 18, textAlign: 'center' },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   h2: { color: colors.text, fontWeight: '800', fontSize: 17 },
   body: { color: colors.text, lineHeight: 21, fontSize: 14 },

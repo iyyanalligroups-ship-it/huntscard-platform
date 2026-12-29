@@ -18,6 +18,18 @@ const HUNTSWORLD_POINTS = [
   { title: "Don't have a listing yet?", body: "That's fine — this section simply won't show on your card until you add one. Questions about getting listed on HuntsWorld itself? Reach out and we'll point you in the right direction.", cta: true },
 ];
 
+// Same grouping as the website: headings in order of first appearance, questions without a heading last.
+function groupFaqs(list) {
+  const groups = [];
+  for (const item of list || []) {
+    const name = (item.section || '').trim();
+    let g = groups.find((x) => x.name === name);
+    if (!g) { g = { name, items: [] }; groups.push(g); }
+    g.items.push(item);
+  }
+  return [...groups.filter((g) => g.name), ...groups.filter((g) => !g.name)];
+}
+
 export function FaqScreen({ navigation }) {
   const [faqs, setFaqs] = useState(null);
   const [error, setError] = useState('');
@@ -27,7 +39,13 @@ export function FaqScreen({ navigation }) {
     <Message>{error}</Message>
     {faqs === null && !error ? <Loading /> : null}
     {faqs?.length === 0 ? <Empty>No questions posted yet.</Empty> : null}
-    {faqs?.map((item, i) => <Accordion key={item._id} index={i} title={item.question} defaultOpen={i === 0}><Text style={styles.body}>{item.answer}</Text></Accordion>)}
+    {(() => {
+      let n = 0;
+      return groupFaqs(faqs).map((g) => <View key={g.name || 'other'} style={{ gap: 8 }}>
+        {g.name ? <Text style={[styles.h2, { marginTop: 14 }]}>{g.name}</Text> : null}
+        {g.items.map((item) => { const i = n++; return <Accordion key={item._id} index={i} title={item.question} defaultOpen={i === 0}><Text style={styles.body}>{item.answer}</Text></Accordion>; })}
+      </View>);
+    })()}
     <Button title="Contact us →" kind="secondary" onPress={() => navigation.navigate('Contact Us')} />
   </Screen>;
 }

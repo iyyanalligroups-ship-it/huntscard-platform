@@ -424,7 +424,7 @@ router.get('/faq', requireAdmin, async (req, res) => {
 // rather than jumping to the top.
 router.post('/faq', requireAdmin, async (req, res) => {
   try {
-    const { question, answer } = req.body || {};
+    const { question, answer, section } = req.body || {};
     if (!question?.trim() || !answer?.trim()) {
       return res.status(400).json({ error: 'question and answer are both required' });
     }
@@ -432,6 +432,7 @@ router.post('/faq', requireAdmin, async (req, res) => {
     const entry = await FaqEntry.create({
       question: question.trim(),
       answer: answer.trim(),
+      section: typeof section === 'string' ? section.trim().slice(0, 80) : '',
       order: (last?.order ?? -1) + 1,
     });
     res.status(201).json(entry);
@@ -443,8 +444,9 @@ router.post('/faq', requireAdmin, async (req, res) => {
 // PUT /api/admin/faq/:id -- edit question/answer text and/or active flag.
 router.put('/faq/:id', requireAdmin, async (req, res) => {
   try {
-    const { question, answer, active } = req.body || {};
+    const { question, answer, active, section } = req.body || {};
     const updates = {};
+    if (section !== undefined) updates.section = String(section || '').trim().slice(0, 80);
     if (question !== undefined) {
       if (!question.trim()) return res.status(400).json({ error: 'question cannot be empty' });
       updates.question = question.trim();
@@ -1334,13 +1336,7 @@ router.post('/clients', requireAdmin, async (req, res) => {
     if (!/^\d{10}$/.test(phone)) return res.status(400).json({ error: 'Phone number must be exactly 10 digits.' });
     if (loginEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginEmail)) return res.status(400).json({ error: 'Enter a valid email address, or leave it blank.' });
     if (password && password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
-    // The phone (and the email, when given) must have been verified with a code the client received.
-    if (!tokenProves(req.body.phoneVerificationToken, 'phone', phone)) {
-      return res.status(400).json({ error: 'Verify the phone number with the code the client received before creating the account.' });
-    }
-    if (loginEmail && !tokenProves(req.body.emailVerificationToken, 'email', loginEmail)) {
-      return res.status(400).json({ error: 'Verify the email address with the code the client received, or clear the email.' });
-    }
+    // No code check here: the admin is creating the account for a customer they deal with directly, so phone/email verification is not required.
 
     let resolvedVariantId = null;
     if (cardType) {

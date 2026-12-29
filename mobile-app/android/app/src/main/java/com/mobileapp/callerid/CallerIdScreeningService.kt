@@ -34,16 +34,19 @@ class CallerIdScreeningService : CallScreeningService() {
     Thread {
       try {
         val found = lookup(context, config, number) ?: return@Thread
-        CallerIdOverlay.show(context, found.first, "${config.webUrl}/c/${Uri.encode(found.second)}")
-        notifyCaller(context, config, found.first, found.second)
+        // the server sends the look chosen on the website or in the app; keep it so previews match, and fall back to the saved one
+        if (found.style.isNotBlank()) CallerIdConfig.setPopupStyle(context, found.style)
+        CallerIdOverlay.show(context, found.name, number, "${config.webUrl}/c/${Uri.encode(found.clientId)}", CallerIdConfig.popupStyle(context))
+        notifyCaller(context, config, found.name, found.clientId)
       } catch (_: Exception) {
         // never disturb the call
       }
     }.start()
   }
 
-  /** (name, clientId) or null. */
-  private fun lookup(context: Context, config: CallerIdConfig.Config, number: String): Pair<String, String>? {
+  private data class Found(val name: String, val clientId: String, val style: String)
+
+  private fun lookup(context: Context, config: CallerIdConfig.Config, number: String): Found? {
     val conn = URL("${config.apiUrl}/api/caller-id/lookup").openConnection() as HttpURLConnection
     try {
       conn.requestMethod = "POST"
@@ -63,7 +66,7 @@ class CallerIdScreeningService : CallScreeningService() {
       if (!body.optBoolean("found")) return null
       val name = body.optString("name")
       val id = body.optString("clientId")
-      return if (name.isNotBlank() && id.isNotBlank()) Pair(name, id) else null
+      return if (name.isNotBlank() && id.isNotBlank()) Found(name, id, body.optString("popupStyle")) else null
     } finally {
       conn.disconnect()
     }

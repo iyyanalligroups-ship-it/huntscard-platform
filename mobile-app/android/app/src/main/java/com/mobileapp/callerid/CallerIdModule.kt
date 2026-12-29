@@ -6,7 +6,9 @@ import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Arguments
@@ -45,9 +47,31 @@ class CallerIdModule(private val reactContext: ReactApplicationContext) :
     map.putBoolean("notifications", nm.areNotificationsEnabled())
     map.putBoolean("contacts", reactContext.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
     map.putBoolean("overlay", CallerIdOverlay.canDraw(reactContext))
+    val pm = reactContext.getSystemService(Context.POWER_SERVICE) as PowerManager
+    map.putBoolean("battery", pm.isIgnoringBatteryOptimizations(reactContext.packageName))
+    // "Manage app if unused" (permission auto-revoke): true = the app is exempt, i.e. the switch is OFF. null = this Android has none.
+    if (Build.VERSION.SDK_INT >= 30) map.putBoolean("autoRevokeExempt", reactContext.packageManager.isAutoRevokeWhitelisted(reactContext.packageName)) else map.putNull("autoRevokeExempt")
+    map.putString("manufacturer", Build.MANUFACTURER.lowercase())
     map.putBoolean("configured", CallerIdConfig.read(reactContext) != null)
     map.putBoolean("tokenInvalid", CallerIdConfig.tokenInvalid(reactContext))
+    map.putString("popupStyle", CallerIdConfig.popupStyle(reactContext))
     promise.resolve(map)
+  }
+
+  /** "classic" (compact card) or "full" (tall panel). */
+  @ReactMethod
+  fun setPopupStyle(style: String, promise: Promise) {
+    CallerIdConfig.setPopupStyle(reactContext, style)
+    promise.resolve(CallerIdConfig.popupStyle(reactContext))
+  }
+
+  /** Shows the popup the way it will look on a call, with a sample caller, so the style can be judged without a real call. */
+  @ReactMethod
+  fun previewPopup(promise: Promise) {
+    val web = CallerIdConfig.read(reactContext)?.webUrl ?: "https://huntstag.com"
+    if (!CallerIdOverlay.canDraw(reactContext)) { promise.resolve(false); return }
+    CallerIdOverlay.show(reactContext, "Priya Sharma", "+91 98765 43210", web, CallerIdConfig.popupStyle(reactContext))
+    promise.resolve(true)
   }
 
   /** Shows Android's own "use HuntsTAG as your caller ID app" dialog; resolves true when the person agreed. */
@@ -78,6 +102,45 @@ class CallerIdModule(private val reactContext: ReactApplicationContext) :
   fun clearConfig(promise: Promise) {
     CallerIdConfig.clear(reactContext)
     promise.resolve(true)
+  }
+
+  private fun launch(vararg intents: Intent) {
+    for (intent in intents) {
+      try { reactContext.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return } catch (_: Exception) {}
+    }
+  }
+
+  private fun appInfoIntent() = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", reactContext.packageName, null))
+
+  /** HuntsTAG's own App info page -- the fallback for everything below. */
+  @ReactMethod
+  fun openAppInfo() { launch(appInfoIntent()) }
+
+  @ReactMethod
+  fun openNotificationSettings() {
+    launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, reactContext.packageName), appInfoIntent())
+  }
+
+  /** Android's one-tap "Allow HuntsTAG to always run in the background?" dialog; the battery-optimisation page if that is refused. */
+  @ReactMethod
+  fun requestBatteryUnrestricted() {
+    launch(
+      Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${reactContext.packageName}")),
+      Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), appInfoIntent()
+    )
+  }
+
+  /** The "Manage app if unused" page for this app (Android 11+). */
+  @ReactMethod
+  fun openAutoRevokeSettings() {
+    if (Build.VERSION.SDK_INT >= 30) launch(Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS, Uri.fromParts("package", reactContext.packageName, null)), appInfoIntent()) else launch(appInfoIntent())
+  }
+
+  /** Xiaomi / Redmi / Poco: the phone maker's own permission page (autostart, pop-ups); App info if it is not there. */
+  @ReactMethod
+  fun openMiuiPermissions() {
+    fun miui(cls: String) = Intent("miui.intent.action.APP_PERM_EDITOR").setClassName("com.miui.securitycenter", cls).putExtra("extra_pkgname", reactContext.packageName)
+    launch(miui("com.miui.permcenter.permissions.PermissionsEditorActivity"), miui("com.miui.permcenter.permissions.AppPermissionsEditorActivity"), appInfoIntent())
   }
 
   /** Opens the "Display over other apps" page for this app, so the name can be shown over the call screen. */
