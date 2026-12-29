@@ -295,6 +295,7 @@ class HuntsArView(private val rc: ThemedReactContext) : FrameLayout(rc), GLSurfa
     val map = Arguments.createMap(); map.putString("state", "debug"); map.putString("message", text)
     try { UIManagerHelper.getEventDispatcherForReactTag(rc, id)?.dispatchEvent(ArEvent(id, map)) } catch (_: Exception) { }
   }
+  @Volatile private var poseTargetRank = Int.MAX_VALUE
   @Volatile private var dbgGood = 0
   @Volatile private var dbgInl = 0
   private val matcher: BFMatcher by lazy { BFMatcher.create(Core.NORM_HAMMING, false) }
@@ -339,15 +340,18 @@ class HuntsArView(private val rc: ThemedReactContext) : FrameLayout(rc), GLSurfa
           if (curId != null && now - poseAt < 700) pick = null // the locked card just dropped out for a moment: wait for it
           else {
             // nothing locked: among near-equal matches take the one listed first (the card that was opened)
-            val floor = best.second.second * 0.8
-            pick = results.filter { it.second.second >= floor }.minByOrNull { it.first.t.rank }
+            val floor = best.second.second * 0.5
+            // a card that was locked a moment ago and dropped out (a blurry frame) must not hand over to a WORSE-ranked look-alike: the better
+            // card (customised layout / ad video) is the one the person is holding, so for 4 seconds only equally or better ranked cards may take over
+            val keepRank = if (poseTarget != null && now - poseAt < 4000) poseTargetRank else Int.MAX_VALUE
+            pick = results.filter { it.second.second >= floor && it.first.t.rank <= keepRank }.minByOrNull { it.first.t.rank }
             switchVotes = 0; switchTo = null
           }
         } else {
           val cur = pick
           // look-alike pictures: a better-ranked card that matches about as well takes over; otherwise only a clearly better match does
-          val better = results.filter { it.first.t.rank < cur.first.t.rank && it.second.second >= cur.second.second * 0.8 }.minByOrNull { it.first.t.rank }
-          val target = better ?: if (best.first.t.id != cur.first.t.id && best.second.second > cur.second.second * 1.6 + 6) best else null
+          val better = results.filter { it.first.t.rank < cur.first.t.rank && it.second.second >= cur.second.second * 0.5 }.minByOrNull { it.first.t.rank }
+          val target = better ?: if (best.first.t.id != cur.first.t.id && best.second.second > cur.second.second * 1.6 + 6 && best.first.t.rank <= cur.first.t.rank) best else null
           if (target == null) { switchVotes = 0; switchTo = null }
           else {
             if (switchTo == target.first.t.id) switchVotes++ else { switchTo = target.first.t.id; switchVotes = 1 }
@@ -358,7 +362,7 @@ class HuntsArView(private val rc: ThemedReactContext) : FrameLayout(rc), GLSurfa
           val prev = poseM
           val pose = pick.second.first
           poseM = if (prev != null && poseTarget == pick.first.t.id && now - poseAt < 700) smooth(prev, pose) else pose
-          poseAt = now; poseTarget = pick.first.t.id
+          poseAt = now; poseTarget = pick.first.t.id; poseTargetRank = pick.first.t.rank
         }
       }
     } catch (_: Throwable) {

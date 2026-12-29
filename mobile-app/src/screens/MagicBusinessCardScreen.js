@@ -8,7 +8,7 @@ import { api, publicUrl, resolveAssetUrl } from '../api/client.js';
 import ArLayoutCanvas from '../components/ArLayoutCanvas.js';
 import CardPreview from '../components/CardPreview.js';
 import { Glyph } from '../components/Glyph.js';
-import { ThemePicker } from '../components/MagicThemeSample.js';
+import { ThemePicker, previewFaces } from '../components/MagicThemeSample.js';
 import { NativeVideo } from '../components/Media.js';
 import { pickMedia } from '../components/MediaUploader.js';
 import { downloadAndShare } from '../lib/files.js';
@@ -50,6 +50,7 @@ export default function MagicBusinessCardScreen({ navigation }) {
   const [card, setCard] = useState(null);
   const [clientId, setClientId] = useState(null);
   const [magicComponents, setMagicComponents] = useState([]);
+  const [modelStatus, setModelStatus] = useState('');
   const [ownProfile, setOwnProfile] = useState(null); // only buttons this client has a value for are shown
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
@@ -107,7 +108,11 @@ export default function MagicBusinessCardScreen({ navigation }) {
   }, [magicComponents, ownProfile]);
   const isBuiltin = (key) => COMPONENT_DEFS.some((d) => d.key === key);
   const getPos = (key) => card?.componentPositions?.[key] || card?.magicElements?.[key] || { x: 50, y: 120, z: 0, rotation: 0 };
+  const MODEL_DEFAULT = { x: 50, y: 50, z: 20, scale: 1, rotX: 0, rotY: 0, rotZ: 0 };
+  const modelLayout = { ...MODEL_DEFAULT, ...(card?.modelLayout || {}) };
+  function setModelLayout(patch) { setCard((prev) => ({ ...prev, modelLayout: { ...MODEL_DEFAULT, ...(prev?.modelLayout || {}), ...patch } })); setModelStatus(''); }
   function setPos(key, patch) {
+    if (key === '__model') { setModelLayout(patch); return; }
     setCard((prev) => (isBuiltin(key)
       ? { ...prev, componentPositions: { ...prev.componentPositions, [key]: { ...prev.componentPositions?.[key], ...patch } } }
       : { ...prev, magicElements: { ...prev.magicElements, [key]: { ...prev.magicElements?.[key], ...patch } } }));
@@ -157,6 +162,9 @@ export default function MagicBusinessCardScreen({ navigation }) {
   const toggleActive = guard('active', async () => merge(card?.active ? await api.deactivateMyMagicCard(selected) : await api.activateMyMagicCard(selected)));
   const removeVideo = guard('rmVideo', async () => merge(await api.removeMyMagicCardVideo(selected)));
   const removeImage = guard('rmImage', async () => merge(await api.removeMyMagicCardImage(selected)));
+  const toggleModel = guard('modelToggle', async () => merge(await api.setMyMagicCardModelEnabled(!card?.modelEnabled, selected)));
+  const saveModel = guard('modelSave', async () => { merge(await api.saveMyMagicCardModelLayout({ x: modelLayout.x, y: modelLayout.y, z: modelLayout.z, scale: modelLayout.scale, rotX: modelLayout.rotX, rotY: modelLayout.rotY, rotZ: modelLayout.rotZ }, selected)); setModelStatus('Saved.'); });
+  const resetModel = guard('modelReset', async () => { merge(await api.saveMyMagicCardModelLayout({ reset: true }, selected)); setModelStatus('Back to the default place.'); });
   const removeModel = guard('rmModel', async () => merge(await api.removeMyMagicCardModel(selected)));
 
   const savePositions = guard('save', async () => {
@@ -258,10 +266,14 @@ export default function MagicBusinessCardScreen({ navigation }) {
       </View>
     </Card> : null}
 
-    {card?.modelUrl && !card?.modelInherited ? <Card style={{ gap: 10 }}>
-      <Text style={styles.cardTitle}>3D model (no longer used)</Text>
-      <Text style={styles.hint}>3D models can't be added to a Magic Business Card any more. This card still has an older one saved -- delete it.</Text>
-      <Button compact kind="danger" icon="trash" title={busy === 'rmModel' ? 'Deleting…' : 'Delete 3D model'} disabled={busy === 'rmModel'} onPress={removeModel} style={{ alignSelf: 'flex-start' }} />
+    {card?.available ? <Card style={{ gap: 10 }}>
+      <Text style={styles.cardTitle}>3D model</Text>
+      <Text style={styles.hint}>Shown standing on this card when it is scanned. .glb or .fbx, up to 50MB, for this card only. Once it is on, a "3D" marker appears in the preview under AR components -- drag it, then set its height, size and turn below and save.</Text>
+      <View style={styles.btnRow}>
+        <Button compact kind="secondary" icon="upload" title={busy === 'model' ? 'Uploading…' : card?.arModel ? 'Replace model' : 'Upload model'} disabled={busy === 'model'} onPress={chooseModel} />
+        {card?.arModel ? <Button compact kind={card?.modelEnabled ? 'primary' : 'secondary'} icon={card?.modelEnabled ? 'check' : undefined} title={card?.modelEnabled ? 'Showing -- turn off' : 'Show on this card'} disabled={busy === 'modelToggle'} onPress={toggleModel} /> : null}
+        {card?.arModel && !card?.modelInherited ? <Button compact kind="danger" icon="trash" title={busy === 'rmModel' ? 'Removing…' : 'Remove'} disabled={busy === 'rmModel'} onPress={removeModel} /> : null}
+      </View>
     </Card> : null}
 
     {card?.imageUrl ? <Card style={{ gap: 12 }} onLayout={(e) => { sectionY.current.card = e.nativeEvent.layout.y; }}>
@@ -271,7 +283,8 @@ export default function MagicBusinessCardScreen({ navigation }) {
         cardUri={card.imageUrl}
         aspect={aspect}
         range={PLACE_RANGE}
-        items={allComponents.map(({ key, label }) => ({ key, label, pos: { x: getPos(key).x ?? 50, y: getPos(key).y ?? 120 } }))}
+        theme={card?.buttonTheme || 'classic'}
+        items={[...allComponents.map(({ key, label }) => ({ key, label, faces: previewFaces(key, ownProfile), pos: { x: getPos(key).x ?? 50, y: getPos(key).y ?? 120 } })), ...(card?.arModel && card?.modelEnabled ? [{ key: '__model', label: '3D', pos: { x: modelLayout.x, y: modelLayout.y } }] : [])]}
         selectedKey={selKey}
         onSelect={setSelKey}
         onTap={jumpTo}
@@ -291,6 +304,21 @@ export default function MagicBusinessCardScreen({ navigation }) {
           <Step label="Rotation" value={pos.rotation ?? 0} display={`${pos.rotation ?? 0}°`} onMinus={() => setPos(key, { rotation: ((((pos.rotation ?? 0) - 15 + 180) % 360) + 360) % 360 - 180 })} onPlus={() => setPos(key, { rotation: ((((pos.rotation ?? 0) + 15 + 180) % 360) + 360) % 360 - 180 })} />
         </View>;
       })}
+      {card?.arModel && card?.modelEnabled ? <View style={[styles.component, selKey === '__model' && styles.componentOn]}>
+        <Text style={styles.componentName}>3D model</Text>
+        <Step label="Across (X)" value={modelLayout.x} display={`${Math.round(modelLayout.x)}%`} onMinus={() => setModelLayout({ x: Math.max(-150, modelLayout.x - 5) })} onPlus={() => setModelLayout({ x: Math.min(300, modelLayout.x + 5) })} />
+        <Step label="Down (Y)" value={modelLayout.y} display={`${Math.round(modelLayout.y)}%`} onMinus={() => setModelLayout({ y: Math.max(-150, modelLayout.y - 5) })} onPlus={() => setModelLayout({ y: Math.min(300, modelLayout.y + 5) })} />
+        <Step label="Height" value={modelLayout.z} display={`${Math.round(modelLayout.z)}%`} onMinus={() => setModelLayout({ z: Math.max(0, modelLayout.z - 5) })} onPlus={() => setModelLayout({ z: Math.min(100, modelLayout.z + 5) })} minDisabled={modelLayout.z <= 0} plusDisabled={modelLayout.z >= 100} />
+        <Step label="Size" value={modelLayout.scale} display={`${modelLayout.scale.toFixed(1)}x`} onMinus={() => setModelLayout({ scale: Math.max(0.2, Math.round((modelLayout.scale - 0.1) * 10) / 10) })} onPlus={() => setModelLayout({ scale: Math.min(4, Math.round((modelLayout.scale + 0.1) * 10) / 10) })} minDisabled={modelLayout.scale <= 0.2} plusDisabled={modelLayout.scale >= 4} />
+        <Step label="Turn" value={modelLayout.rotY} display={`${modelLayout.rotY}°`} onMinus={() => setModelLayout({ rotY: Math.max(-180, modelLayout.rotY - 15) })} onPlus={() => setModelLayout({ rotY: Math.min(180, modelLayout.rotY + 15) })} minDisabled={modelLayout.rotY <= -180} plusDisabled={modelLayout.rotY >= 180} />
+        <Step label="Tilt" value={modelLayout.rotX} display={`${modelLayout.rotX}°`} onMinus={() => setModelLayout({ rotX: Math.max(-180, modelLayout.rotX - 15) })} onPlus={() => setModelLayout({ rotX: Math.min(180, modelLayout.rotX + 15) })} minDisabled={modelLayout.rotX <= -180} plusDisabled={modelLayout.rotX >= 180} />
+        <Step label="Roll" value={modelLayout.rotZ} display={`${modelLayout.rotZ}°`} onMinus={() => setModelLayout({ rotZ: Math.max(-180, modelLayout.rotZ - 15) })} onPlus={() => setModelLayout({ rotZ: Math.min(180, modelLayout.rotZ + 15) })} minDisabled={modelLayout.rotZ <= -180} plusDisabled={modelLayout.rotZ >= 180} />
+        <View style={styles.btnRow}>
+          <Button compact icon="check" title={busy === 'modelSave' ? 'Saving…' : 'Save 3D model'} disabled={busy === 'modelSave'} onPress={saveModel} />
+          <Button compact kind="secondary" title="Back to default" disabled={busy === 'modelReset'} onPress={resetModel} />
+        </View>
+        {modelStatus ? <Text style={[styles.hint, { color: colors.holoCyan }]}>{modelStatus}</Text> : null}
+      </View> : null}
       <Text style={styles.cardTitle}>Button style</Text>
       <Text style={styles.hint}>Pick how the buttons look on your card. Every style except Classic shows just the logo -- Social becomes one button per platform. Saved as soon as you tap.</Text>
       <ThemePicker value={card?.buttonTheme} onChoose={chooseTheme} />

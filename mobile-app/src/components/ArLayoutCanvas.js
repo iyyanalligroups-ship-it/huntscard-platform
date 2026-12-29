@@ -5,12 +5,13 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { resolveAssetUrl } from '../api/client.js';
 import { NativeVideo } from './Media.js';
 import { colors } from '../theme/colors.js';
+import { ThemedIcon } from './MagicThemeSample.js';
 
 export const POSITION_MIN = -60;
 export const POSITION_MAX = 160;
 const DEFAULT_RANGE = { xMin: POSITION_MIN, xMax: POSITION_MAX, yMin: POSITION_MIN, yMax: POSITION_MAX };
 
-function Handle({ item, canvasW, canvasH, range, selected, onMove, onGrant, onRelease, onSelect, onTap }) {
+function Handle({ theme, item, canvasW, canvasH, range, selected, onMove, onGrant, onRelease, onSelect, onTap }) {
   const start = useRef({ x: 0, y: 0 });
   const moved = useRef(false);
   // The gesture is created once; everything it needs is read from this ref, so re-renders during a drag
@@ -47,6 +48,17 @@ function Handle({ item, canvasW, canvasH, range, selected, onMove, onGrant, onRe
 
   const left = ((item.pos.x - range.xMin) / (range.xMax - range.xMin)) * canvasW;
   const top = ((item.pos.y - range.yMin) / (range.yMax - range.yMin)) * canvasH;
+  // The chosen Magic button style: icon-only buttons (Social = one per platform); Classic keeps the text pills.
+  if (theme && theme !== 'classic' && item.faces?.length) {
+    const size = 36; const rowW = item.faces.length * (size - 2);
+    return (
+      <GestureDetector gesture={gesture}>
+        <View collapsable={false} style={[{ position: 'absolute', left: left - rowW / 2, top: top - size / 2, flexDirection: 'row', transform: [{ scale: item.scale ?? 1 }] }, selected && styles.iconOn]}>
+          {item.faces.map((f) => <ThemedIcon key={f.key} theme={theme} sample={f} size={size} />)}
+        </View>
+      </GestureDetector>
+    );
+  }
   return (
     <GestureDetector gesture={gesture}>
       <View collapsable={false} style={[styles.handle, { left: left - 34, top: top - 18, transform: [{ scale: item.scale ?? 1 }] }, item.fixed && styles.handleFixed, selected && styles.handleOn]}>
@@ -81,7 +93,7 @@ function AdPreview({ uri, enabled, left, top, width }) {
 // run from -60% to 160% of the card), and every AR element is a draggable chip. Positions are the exact same {x, y}
 // percentages the backend stores, so layouts stay interchangeable with the web editor. `range` widens or shifts the area
 // (the Magic Business Card editor needs room above the card and to its right); `adUri` previews the advertisement video.
-export default function ArLayoutCanvas({ cardUri, aspect, items, selectedKey, onSelect, onTap, onDragPosition, onDragStateChange, range = DEFAULT_RANGE, adUri, adEnabled }) {
+export default function ArLayoutCanvas({ cardUri, aspect, items, selectedKey, onSelect, onTap, onDragPosition, onDragStateChange, range = DEFAULT_RANGE, adUri, adEnabled, theme }) {
   const [width, setWidth] = useState(0);
   const rangeW = range.xMax - range.xMin;
   const rangeH = range.yMax - range.yMin;
@@ -97,7 +109,7 @@ export default function ArLayoutCanvas({ cardUri, aspect, items, selectedKey, on
           {cardUri ? <SafeImage source={{ uri: resolveAssetUrl(cardUri) }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
         </View>
         {adUri ? <AdPreview uri={adUri} enabled={adEnabled} left={cardLeft + cardW * 1.02} top={cardTop} width={cardW * 0.9} /> : null}
-        {items.map((item) => <Handle key={item.key} item={item} range={range} selected={item.key === selectedKey} onSelect={onSelect} onTap={onTap} canvasW={width} canvasH={canvasH} onMove={onDragPosition} onGrant={() => onDragStateChange?.(true)} onRelease={() => onDragStateChange?.(false)} />)}
+        {items.map((item) => <Handle key={item.key} theme={theme} item={item} range={range} selected={item.key === selectedKey} onSelect={onSelect} onTap={onTap} canvasW={width} canvasH={canvasH} onMove={onDragPosition} onGrant={() => onDragStateChange?.(true)} onRelease={() => onDragStateChange?.(false)} />)}
       </> : null}
     </View>
   );
@@ -108,6 +120,7 @@ const styles = StyleSheet.create({
   card: { position: 'absolute', borderRadius: 8, overflow: 'hidden', backgroundColor: colors.panelRaised, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' },
   handle: { position: 'absolute', minWidth: 68, height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.92)', borderWidth: 2, borderColor: colors.holoCyan, alignItems: 'center', justifyContent: 'center' },
   handleFixed: { backgroundColor: colors.holoCyan },
+  iconOn: { borderRadius: 20, borderWidth: 2, borderColor: '#ea6a12', padding: 1 },
   handleOn: { backgroundColor: '#ea6a12', borderColor: '#ffffff' },
   handleText: { color: colors.holoCyan, fontSize: 12, fontWeight: '800' },
 });

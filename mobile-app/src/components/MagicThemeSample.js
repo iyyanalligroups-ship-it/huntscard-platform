@@ -47,6 +47,26 @@ export function ThemedIcon({ theme, sample, size = 40 }) {
   return <Svg width={size} height={size} viewBox="0 0 40 40">{shape}<G transform={`translate(${off} ${off}) scale(${scale})`}>{icon}</G></Svg>;
 }
 
+// Which logo(s) a button shows in the icon styles (same idea as the website: Social = one button per platform).
+const LINE_PATHS = {
+  portfolio: 'M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16M4 6H20A2 2 0 0 1 22 8V18A2 2 0 0 1 20 20H4A2 2 0 0 1 2 18V8A2 2 0 0 1 4 6Z',
+  huntsworld: 'M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20',
+  link: 'M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 1 1 0 10h-2M8 12h8',
+};
+export function previewFaces(key, profile) {
+  if (key === 'contact') return [SAMPLES[2]];
+  if (key === 'portfolio') return [{ key, color: '#2563eb', path: LINE_PATHS.portfolio, line: true }];
+  if (key === 'huntsworld') return [{ key, color: '#f59e0b', path: LINE_PATHS.huntsworld, line: true }];
+  if (key === 'social') {
+    const out = [];
+    if (profile?.instagramUrl) out.push(SAMPLES[0]);
+    if (profile?.twitterUrl) out.push({ key: 'x', color: '#111111', path: BRAND_PATHS.x });
+    if (profile?.whatsapp || (!out.length && profile?.phone)) out.push(SAMPLES[1]);
+    return out.length ? out : [SAMPLES[1]];
+  }
+  return [{ key, color: '#2563eb', path: LINE_PATHS.link, line: true }];
+}
+
 // A row of sample buttons for the picker tile.
 export function ThemeSamples({ theme }) {
   if (theme === 'classic') {
