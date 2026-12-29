@@ -117,10 +117,47 @@ async function ensureFreshToken() {
 }
 
 if (typeof window !== 'undefined') {
-  const check = () => { if (getToken()) ensureFreshToken(); };
+  // Runs every minute and whenever the tab comes back into view: renews the login before it expires, and if it can no longer be renewed
+  // (too old) sends the person to the login page right away instead of leaving a dead page open.
+  const check = async () => {
+    if (!getToken() || getImpersonatedBy()) return;
+    const exp = tokenExpiryMs();
+    if (exp && exp - Date.now() < 5 * 60 * 1000 && !(await refreshSession())) {
+      clearSession();
+      if (!window.location.pathname.startsWith('/login')) window.location.href = '/login';
+    }
+  };
   setInterval(check, 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
   check();
+}
+
+// Every call to the API that carries the login token (uploads, invoice and contact downloads...) -- not only the ones that go through
+// request() below -- gets the same safety net: if the server says the login has expired, swap it for a new one and send the call again
+// once; if it cannot be renewed, go to the login page like request() does.
+if (typeof window !== 'undefined' && !window.__clientFetchRefresh) {
+  window.__clientFetchRefresh = true;
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input?.url || '';
+    const h = init?.headers;
+    const sent = String((h && (typeof h.get === 'function' ? h.get('Authorization') : h.Authorization || h.authorization)) || '').replace(/^Bearer /, '');
+    const res = await nativeFetch(input, init);
+    // only the logged-in client's own token; the login/refresh/logout calls and the activity tracker handle themselves
+    if (res.status !== 401 || !sent || !url.startsWith(API_URL) || url.includes('/api/auth/') || url.includes('/activity-events') || sent !== getToken()) return res;
+    let code = '';
+    try { code = (await res.clone().json()).code; } catch { /* not JSON */ }
+    if (code === 'TOKEN_EXPIRED' && !getImpersonatedBy() && (await refreshSession())) {
+      const headers = h instanceof Headers ? new Headers(h) : { ...h };
+      if (headers instanceof Headers) headers.set('Authorization', `Bearer ${getToken()}`); else { delete headers.authorization; headers.Authorization = `Bearer ${getToken()}`; }
+      return nativeFetch(input, { ...init, headers });
+    }
+    // a 401 that is not about the login itself (for example "Incorrect code") is the caller's to show, not a reason to log out
+    if (code !== 'TOKEN_EXPIRED' && code !== 'TOKEN_INVALID') return res;
+    clearSession();
+    window.location.href = '/login';
+    return new Promise(() => { });
+  };
 }
 
 // Dev only (npm run dev): see the '/live-uploads' proxy in vite.config.js. Walks a JSON response and

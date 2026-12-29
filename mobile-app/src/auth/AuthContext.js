@@ -1,5 +1,6 @@
+import { AppState } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, clearSession, markPasswordChanged, onUnauthorized, readSession, saveSession } from '../api/client.js';
+import { api, clearSession, ensureFreshSession, markPasswordChanged, onUnauthorized, readSession, saveSession } from '../api/client.js';
 import { forgetCallerId, refreshCallerIdToken } from '../native/callerId.js';
 import { flushActivity, setActivityToken, startActivityTracking } from '../lib/activityTracker.js';
 
@@ -25,6 +26,18 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     readSession().then((saved) => setSessionState(saved.token ? saved : null)).finally(() => setRestoring(false));
   }, []);
+
+  // The login renews itself: when it is about to end (checked every minute and every time the app comes back to the front) it is swapped
+  // for a new one; only when the server refuses (session too old) is the person taken back to sign in.
+  useEffect(() => {
+    if (!session?.token) return undefined;
+    let alive = true;
+    const check = () => ensureFreshSession().then((ok) => { if (alive && !ok) { clearSession().finally(() => setSessionState(null)); } }).catch(() => {});
+    check();
+    const timer = setInterval(check, 60 * 1000);
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') check(); });
+    return () => { alive = false; clearInterval(timer); sub.remove(); };
+  }, [session?.clientId]);
 
   useEffect(() => {
     onUnauthorized(() => setSessionState(null));

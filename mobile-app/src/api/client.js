@@ -76,10 +76,12 @@ export function resolveAssetUrl(url) {
 // Swaps a recently expired token for a new one (POST /api/auth/refresh). True if a new token was
 // stored; false if the server refused (session too old / blocked) -- then the caller logs out.
 let refreshing = null;
+let lastRefreshOffline = false; // the last attempt failed only because the server could not be reached
 // Swaps the saved token for a fresh one. Exported for the activity tracker (it upgrades a login that has no session id).
 export function refreshSession() {
   if (!refreshing) {
     refreshing = (async () => {
+      lastRefreshOffline = false;
       const token = await SecureStore.getItemAsync(TOKEN_KEY);
       if (!token) return false;
       try {
@@ -93,11 +95,41 @@ export function refreshSession() {
         await SecureStore.setItemAsync(TOKEN_KEY, data.token);
         return true;
       } catch {
+        lastRefreshOffline = true;
         return false;
       }
     })().finally(() => { refreshing = null; });
   }
   return refreshing;
+}
+
+// ---- Automatic renewal -----------------------------------------------------------------------
+// Reads when a login token ends (only to decide when to renew; the server still checks every token).
+function tokenExpiryMs(token) {
+  try {
+    const b64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(globalThis.atob(b64)).exp * 1000;
+  } catch {
+    return 0;
+  }
+}
+
+// Renews the login when it ends within 5 minutes (or already ended). Returns false only when the server REFUSED to renew it (too old),
+// never when the phone is simply offline.
+export async function ensureFreshSession() {
+  const token = await SecureStore.getItemAsync(TOKEN_KEY);
+  if (!token) return true;
+  const exp = tokenExpiryMs(token);
+  if (!exp || exp - Date.now() >= 5 * 60 * 1000) return true;
+  const ok = await refreshSession();
+  return ok || lastRefreshOffline;
+}
+
+// A 401 only means "log in again" when it is about the login token; a wrong code ("Incorrect verification code") must not sign the person out.
+function isTokenProblem(status, data) {
+  if (status !== 401) return false;
+  if (data.code === 'TOKEN_EXPIRED' || data.code === 'TOKEN_INVALID') return true;
+  return !data.code && /authorization|token/i.test(String(data.error || ''));
 }
 
 async function request(path, { method = 'GET', body, auth = true, form = false, retried = false } = {}) {
@@ -134,7 +166,7 @@ async function request(path, { method = 'GET', body, auth = true, form = false, 
     if (response.status === 401 && auth && data.code === 'TOKEN_EXPIRED' && !retried && (await refreshSession())) {
       return request(path, { method, body, auth, form, retried: true });
     }
-    if (response.status === 401 && auth) {
+    if (auth && isTokenProblem(response.status, data)) {
       await clearSession();
       unauthorizedHandler?.();
     }
@@ -172,6 +204,7 @@ const qs = (params) => {
 // Authorization header + absolute URL so the caller can hand it to
 // expo-file-system's downloadAsync.
 export async function authedDownloadTarget(path) {
+  await ensureFreshSession().catch(() => {}); // an invoice download right after the login ended must not fail
   const token = await SecureStore.getItemAsync(TOKEN_KEY);
   return { url: `${API_URL}${path}`, headers: token ? { Authorization: `Bearer ${token}` } : {} };
 }
