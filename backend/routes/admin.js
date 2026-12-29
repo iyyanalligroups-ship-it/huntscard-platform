@@ -1336,7 +1336,16 @@ router.post('/clients', requireAdmin, async (req, res) => {
     if (!/^\d{10}$/.test(phone)) return res.status(400).json({ error: 'Phone number must be exactly 10 digits.' });
     if (loginEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginEmail)) return res.status(400).json({ error: 'Enter a valid email address, or leave it blank.' });
     if (password && password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
-    // No code check here: the admin is creating the account for a customer they deal with directly, so phone/email verification is not required.
+    // The phone (and the email, when given) must have been verified with a code the client received, unless the admin ticked
+    // "verified by admin" for it (they are creating the account for a customer they deal with directly).
+    const phoneByAdmin = req.body.phoneVerifiedByAdmin === true || req.body.phoneVerifiedByAdmin === 'true';
+    const emailByAdmin = req.body.emailVerifiedByAdmin === true || req.body.emailVerifiedByAdmin === 'true';
+    if (!phoneByAdmin && !tokenProves(req.body.phoneVerificationToken, 'phone', phone)) {
+      return res.status(400).json({ error: 'Verify the phone number with the code the client received, or tick "Verified by admin", before creating the account.' });
+    }
+    if (loginEmail && !emailByAdmin && !tokenProves(req.body.emailVerificationToken, 'email', loginEmail)) {
+      return res.status(400).json({ error: 'Verify the email address with the code the client received, tick "Verified by admin", or clear the email.' });
+    }
 
     let resolvedVariantId = null;
     if (cardType) {
