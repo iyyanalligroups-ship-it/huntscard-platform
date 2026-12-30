@@ -934,8 +934,9 @@ export default function MagicCamera() {
                 dimensionsRef.current = allDimsRef.current[targetIndex] || null;
                 setGalleryOwner((cur) => (cur?.clientId === target.clientId && cur?.cardNumber === target.cardNumber && cur?.imageUrl === target.imageUrl ? cur : { clientId: target.clientId, cardNumber: target.cardNumber, imageUrl: target.imageUrl }));
               }
-              // Sound plays only for Special Edition cards (or Magic Art with overlays) while tracked
-              const isSpecial = Boolean(target?.isSpecialEdition || target?.overlays);
+              // The card's video plays WITH sound while its card is tracked: every Magic Business Card, Special Edition card and Magic Art / Street
+              // Art piece with clips (the advertisement video stays silent, it is a separate element). It goes quiet again when the card is lost.
+              const isSpecial = Boolean(target?.isSpecialEdition || target?.overlays || target?.clientId);
               entry.pendingActivators.splice(0).forEach((run) => run());
               entry.videoEls.forEach((v) => {
                 v.muted = !isSpecial;

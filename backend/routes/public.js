@@ -319,7 +319,20 @@ const uploadDesign = multer({
 });
 
 // POST /api/public/design-upload -- multipart/form-data, field "design"
-router.post('/design-upload', limiter(30, 60, 'Too many uploads. Try again later.'), (req, res) => {
+// Anonymous visitors are limited per address; an admin uploading a design on a client's behalf (signed-in admin token) is not -- an office
+// shares one address and was being blocked by the shared counter.
+const designUploadLimiter = limiter(30, 60, 'Too many uploads. Try again later.');
+function designUploadGate(req, res, next) {
+  try {
+    const header = req.headers.authorization || '';
+    if (header.startsWith('Bearer ')) {
+      const payload = require('jsonwebtoken').verify(header.slice(7), process.env.JWT_SECRET);
+      if (payload.type === 'admin') return next();
+    }
+  } catch { /* not a valid admin token: treated like any visitor */ }
+  return designUploadLimiter(req, res, next);
+}
+router.post('/design-upload', designUploadGate, (req, res) => {
   uploadDesign.single('design')(req, res, (err) => {
     if (err) {
       return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'File is too large -- max 10MB.' : err.message });

@@ -6,6 +6,7 @@ import { Button } from '../components/ui.js';
 import { colors } from '../theme/colors.js';
 import { arLinkValue } from '../lib/arLink.js';
 import NativeArView from '../components/NativeArView.js';
+import { useAuth } from '../auth/AuthContext.js';
 
 // The app's own AR camera (native, no web page). Looks for ALL of a client's cards at once and shows the content of whichever card is in
 // front of the camera: AR view = that card's AR video/banner at its saved layout position; Magic Camera = that card's magic video over the card.
@@ -116,7 +117,7 @@ function buildMagicTarget(clientId, num, card, extras) {
 // Every card of this client the camera should recognise. The tapped card is listed first, the rest follow (AR: the cards that have AR;
 // Magic Camera: the cards with an active Magic Business Card).
 // The open Magic Camera: every active Magic Business Card, Magic Art piece and Street Art piece, each recognised by its own picture.
-async function loadGallery() {
+async function loadGallery(ownClientId) {
   const [cards, art, street, icons, allDefs] = await Promise.all([
     api.getPublicMagicCards().catch(() => []), api.getPublicMagicArt().catch(() => []), api.getPublicStreetArt().catch(() => []),
     api.getPublicArIcons().catch(() => ({})), api.getAttributeDefinitions().catch(() => []),
@@ -134,16 +135,49 @@ async function loadGallery() {
   const artBase = { qrUrl: null, qrX: 50, qrY: 50, videoUrl: null, bannerUrl: null, bannerIsVideo: false, videoX: 50, videoY: 50, videoZ: 0, videoScaleX: 1, videoScaleY: 1, rawImage: true, tiles: [], rank: 50000 };
   (art || []).forEach((p) => { const overlays = overlaysOf(p.overlays); if (p.imageUrl && overlays.length) list.push({ ...artBase, id: `art-${p._id}`, designUrl: resolveAssetUrl(p.imageUrl), vertical: false, overlays }); });
   (street || []).forEach((p, i) => { const overlays = overlaysOf(p.overlays); if (p.imageUrl && overlays.length) list.push({ ...artBase, id: `street-${i}`, designUrl: resolveAssetUrl(p.imageUrl), vertical: false, overlays }); });
-  return { list: list.slice(0, 40), links: {}, meta, icons, defs: (allDefs || []).filter((a) => a.magicComponent) };
+  const defs = (allDefs || []).filter((a) => a.magicComponent);
+  // A logged-in person's OWN cards load exactly like the card-page Magic Camera does (full card + profile up front: buttons in the style
+  // they chose, 3D model, ad), instead of waiting for the lighter gallery data -- so the menu camera shows the same as the card page.
+  const links = {};
+  if (ownClientId) {
+    const mine = (cards || []).filter((c) => c.clientId === ownClientId && c.imageUrl && c.videoUrl);
+    await Promise.all(mine.map(async (c) => {
+      const id = `${c.clientId}-${c.cardNumber}`;
+      try {
+        const [full, profile] = await Promise.all([api.getPublicMagicCard(c.clientId, c.cardNumber), api.getPublicProfile(c.clientId, c.cardNumber).catch(() => null)]);
+        if (!full?.imageUrl || !full?.videoUrl) return;
+        const { tiles, opens } = profile ? buildTiles('magic', profile, full.componentPositions || {}, full.magicElements || {}, defs, icons, full.buttonTheme || 'classic') : { tiles: [], opens: {} };
+        const rank = (c.layoutCustomized ? 0 : 1) * 10000 + (c.adVideoUrl ? 0 : 1) * 1000 + (Number(c.cardNumber) || 99);
+        const idx = list.findIndex((t) => t.id === id);
+        const t = { ...buildMagicTarget(c.clientId, c.cardNumber, full, { tiles }), rank };
+        if (idx >= 0) list[idx] = t; else list.push(t);
+        links[id] = opens;
+        delete meta[id];
+      } catch { /* keep the lighter gallery entry */ }
+    }));
+  }
+  return { list: list.slice(0, 40), links, meta, icons, defs };
 }
 
-async function loadTargets(mode, clientId, cardNumber) {
-  if (mode === 'gallery') return loadGallery();
+async function loadTargets(mode, clientId, cardNumber, ownClientId) {
+  if (mode === 'gallery') return loadGallery(ownClientId);
   const tapped = Number(cardNumber) || 1;
   let numbers = [];
-  if (mode === 'magic') numbers = [1, 2, 3, 4, 5, 6, 7, 8];
+  // Same as the website: /magic-camera/<id>?card=N is scoped to that ONE card; without a card number every active card of the person is
+  // looked for (look-alike pictures are merged into one by the tracker, as the website does).
+  // The website's rank for look-alike pictures (customised layout, then ad video, then lowest card number) comes from the list of active cards.
+  const rankByNumber = {};
+  if (mode === 'magic') {
+    // All of this person's active cards are looked for (the tapped one is only listed first); look-alikes are merged by the tracker.
+    numbers = [];
+    {
+      const all = await api.getPublicMagicCards().catch(() => []);
+      (all || []).filter((c) => c.clientId === clientId).forEach((c) => { numbers.push(Number(c.cardNumber)); rankByNumber[c.cardNumber] = (c.layoutCustomized ? 0 : 1) * 10000 + (c.adVideoUrl ? 0 : 1) * 1000 + (Number(c.cardNumber) || 99); });
+      if (!numbers.length) numbers = [1, 2, 3, 4, 5, 6, 7, 8];
+    }
+  }
   else { try { numbers = await api.getPublicArCards(clientId); } catch { numbers = []; } }
-  numbers = [tapped, ...numbers.filter((n) => n !== tapped)];
+  numbers = mode === 'magic' ? numbers : [tapped, ...numbers.filter((n) => n !== tapped)];
   const [icons, allDefs] = await Promise.all([api.getPublicArIcons().catch(() => ({})), api.getAttributeDefinitions().catch(() => [])]);
   const defs = (allDefs || []).filter((a) => (mode === 'magic' ? a.magicComponent : a.arComponent));
   const links = {};
@@ -155,7 +189,7 @@ async function loadTargets(mode, clientId, cardNumber) {
         if (!card?.imageUrl || !card?.videoUrl) return null;
         const { tiles, opens } = profile ? buildTiles('magic', profile, card.componentPositions || {}, card.magicElements || {}, defs, icons, card.buttonTheme || 'classic') : { tiles: [], opens: {} };
         links[id] = opens;
-        return buildMagicTarget(clientId, n, card, { tiles });
+        return { ...buildMagicTarget(clientId, n, card, { tiles }), rank: rankByNumber[n] ?? (card.layoutCustomized ? 0 : 1) * 10000 + (card.adVideoUrl ? 0 : 1) * 1000 + n };
       }
       const [profile, layout] = await Promise.all([api.getPublicProfile(clientId, n), api.getPublicArLayout(clientId, n)]);
       const { tiles, opens } = buildTiles('ar', profile, layout || {}, layout?.customElements || {}, defs, icons);
@@ -163,11 +197,12 @@ async function loadTargets(mode, clientId, cardNumber) {
       return buildTarget(profile, layout, n, { tiles });
     } catch { return null; }
   }));
-  return { list: found.filter(Boolean).map((t, i) => ({ ...t, rank: i })), links, meta: {}, icons, defs };
+  return { list: found.filter(Boolean).map((t, i) => (mode === 'magic' ? t : { ...t, rank: i })), links, meta: {}, icons, defs };
 }
 
 export default function ArCameraScreen({ navigation, route, mode = 'ar' }) {
   const { clientId, cardNumber } = route.params || {};
+  const { session } = useAuth() || {};
   const [permission, setPermission] = useState('checking');
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState('');
@@ -180,11 +215,11 @@ export default function ArCameraScreen({ navigation, route, mode = 'ar' }) {
   useEffect(() => { Camera.requestCameraPermissionsAsync().then((r) => setPermission(r.granted ? 'granted' : 'denied')).catch(() => setPermission('denied')); }, []);
   useEffect(() => {
     let live = true;
-    loadTargets(mode, clientId, cardNumber)
+    loadTargets(mode, clientId, cardNumber, session?.clientId)
       .then(({ list, links, meta, icons, defs }) => { if (!live) return; linksRef.current = links; galleryRef.current = { meta, icons, defs }; if (!list.length) setLoadError(mode !== 'ar' ? (mode === 'gallery' ? 'No Magic cards or posters are active right now.' : 'No active Magic Business Card for this account yet.') : 'This card has no AR content yet.'); else setData(list); })
       .catch((e) => { if (live) setLoadError(e.message || 'Could not load this card.'); });
     return () => { live = false; };
-  }, [mode, clientId, cardNumber]);
+  }, [mode, clientId, cardNumber, session?.clientId]);
 
   const targets = data || [];
 

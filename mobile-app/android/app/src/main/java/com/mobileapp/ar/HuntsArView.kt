@@ -2,6 +2,7 @@ package com.mobileapp.ar
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.PixelFormat
 import androidx.camera.view.PreviewView
 import android.graphics.SurfaceTexture
@@ -235,8 +236,10 @@ class HuntsArView(private val rc: ThemedReactContext) : FrameLayout(rc), GLSurfa
         val gallery = list.size > 6
         val orb = ORB.create(if (gallery) 700 else 2000, 1.2f, 8, 15, 0, 2, ORB.HARRIS_SCORE, 31, 8)
         val out = ArrayList<RefTarget>()
+        val hashes = HashMap<String, BooleanArray>()
         for (t in list) {
           val bmp = ArTarget.buildTargetBitmap(t) ?: continue
+          if (t.rawImage && !t.id.startsWith("art-") && !t.id.startsWith("street-")) hashes[t.id] = dHash(bmp)
           val rgba = Mat(); Utils.bitmapToMat(bmp, rgba)
           val grayFull = Mat(); Imgproc.cvtColor(rgba, grayFull, Imgproc.COLOR_RGBA2GRAY)
           // the card fills roughly half of the camera picture, so learn it at about that size (long side 480 px)
@@ -247,15 +250,70 @@ class HuntsArView(private val rc: ThemedReactContext) : FrameLayout(rc), GLSurfa
           if (desc.empty() || desc.rows() < 20) { emit("warn", "This card picture has too little detail to track.", t.id); continue }
           out.add(RefTarget(t, kp, desc, gray.cols(), gray.rows()))
         }
+        // Same rule as the website's Magic Camera (dropLookAlikeCards): cards of ONE client whose pictures look alike are tracked as a single
+        // target -- the one the client has set up (own layout, then ad video, then lowest card number). The tracker cannot tell look-alikes
+        // apart, so choosing between them while scanning made the screen jump from one card to another.
+        val kept = dropLookAlikes(out, hashes)
+        dedupeInfo = "hashed ${hashes.size}, dropped ${out.size - kept.size}"
+        if (kept.size < out.size) { out.clear(); out.addAll(kept) }
         if (out.isEmpty()) { emit("error", "No card picture could be prepared for tracking."); preparingKey = ""; return@Thread }
         if (gallery) { bigMatcher = BFMatcher.create(Core.NORM_HAMMING, false).also { it.add(out.map { r -> r.desc }) } }
         galleryMode = gallery
         refs = out; preparedKey = key; preparingKey = ""
         emit("scanning", "Point the camera at your card")
         // models of a few cards load now; in a gallery they load when a card is recognised
-        for (t in list) ensureModel(t) // models are fetched in the background so they are ready when the card is found
+        for (r in out) ensureModel(r.t) // models are fetched in the background so they are ready when the card is found
       } catch (e: Throwable) { emit("error", e.message ?: "Could not prepare the tracking data."); preparingKey = "" }
     }.start()
+  }
+
+  /** 64-bit difference hash of a picture (9x8 greys, each compared with its right neighbour) -- the website's imageHash. */
+  private fun dHash(bmp: Bitmap): BooleanArray {
+    val sm = Bitmap.createScaledBitmap(bmp, 9, 8, true)
+    fun lum(px: Int) = Color.red(px) * 0.3 + Color.green(px) * 0.59 + Color.blue(px) * 0.11
+    val bits = BooleanArray(64)
+    for (y in 0 until 8) for (x in 0 until 8) bits[y * 8 + x] = lum(sm.getPixel(x, y)) > lum(sm.getPixel(x + 1, y))
+    if (sm !== bmp) sm.recycle()
+    return bits
+  }
+
+  /** How many of two learned pictures' features agree (same artwork, even cropped differently, gives many; different pictures give a handful). */
+  private fun featureAgreement(a: RefTarget, b: RefTarget): Int {
+    return try {
+      val knn = ArrayList<MatOfDMatch>()
+      matcher.knnMatch(a.desc, b.desc, knn, 2)
+      var n = 0
+      for (m in knn) { val d = m.toArray(); if (d.size >= 2 && d[0].distance < 0.75f * d[1].distance) n++ }
+      n
+    } catch (e: Throwable) { 0 }
+  }
+
+  /**
+   * Look-alike cards of ONE client are tracked as a single card (the best ranked), like the website. Two cards are look-alikes when their
+   * pictures' fingerprints are close (the website's test) OR when their learned features agree strongly (same artwork cropped differently --
+   * this is what the camera itself would confuse, whatever the fingerprint says).
+   */
+  private fun dropLookAlikes(list: List<RefTarget>, hashes: Map<String, BooleanArray>): List<RefTarget> {
+    val drop = HashSet<String>()
+    val info = StringBuilder()
+    val byClient = list.groupBy { it.t.id.substringBeforeLast('-') }.filter { e -> e.value.size > 1 && e.value.all { hashes.containsKey(it.t.id) } }
+    for (group in byClient.values) {
+      val kept = ArrayList<RefTarget>()
+      for (cand in group.sortedBy { it.t.rank }) {
+        val h = hashes[cand.t.id]!!
+        var twin = false
+        for (k in kept) {
+          val kh = hashes[k.t.id]!!
+          var d = 0; for (i in 0 until 64) if (kh[i] != h[i]) d++
+          val agree = if (d <= 18) 0 else featureAgreement(k, cand)
+          info.append(k.t.id.takeLast(2)).append('~').append(cand.t.id.takeLast(2)).append(" d").append(d).append(" m").append(agree).append("; ")
+          if (d <= 18 || agree >= 40) { twin = true; break }
+        }
+        if (twin) drop.add(cand.t.id) else kept.add(cand)
+      }
+    }
+    dedupeDetail = info.toString()
+    return if (drop.isEmpty()) list else list.filter { it.t.id !in drop }
   }
 
   // ---- camera ----
@@ -295,7 +353,9 @@ class HuntsArView(private val rc: ThemedReactContext) : FrameLayout(rc), GLSurfa
     val map = Arguments.createMap(); map.putString("state", "debug"); map.putString("message", text)
     try { UIManagerHelper.getEventDispatcherForReactTag(rc, id)?.dispatchEvent(ArEvent(id, map)) } catch (_: Exception) { }
   }
-  @Volatile private var poseTargetRank = Int.MAX_VALUE
+  @Volatile private var dedupeInfo = ""
+  @Volatile private var dedupeDetail = ""
+  @Volatile private var poseTargetRank = Double.MAX_VALUE
   @Volatile private var dbgGood = 0
   @Volatile private var dbgInl = 0
   private val matcher: BFMatcher by lazy { BFMatcher.create(Core.NORM_HAMMING, false) }
@@ -330,7 +390,7 @@ class HuntsArView(private val rc: ThemedReactContext) : FrameLayout(rc), GLSurfa
       val candidates = if (galleryMode) pickCandidates(desc, list) else list
       val results = ArrayList<Pair<RefTarget, Pair<FloatArray, Int>>>()
       for (r in candidates) { val res = locate(r, frameKp, desc) ?: continue; results.add(Pair(r, res)) }
-      debug("features ${desc.rows()}  matches $dbgGood  agree $dbgInl")
+      debug("features ${desc.rows()}  matches $dbgGood  agree $dbgInl\nshowing ${poseTarget ?: "-"}  |  tracking ${refs.size}: ${refs.joinToString(",") { it.t.id.takeLast(8) }}  |  ${dedupeInfo} ${dedupeDetail}")
       if (results.isNotEmpty()) {
         val now = System.currentTimeMillis()
         val curId = if (now - poseAt < 1500) poseTarget else null
@@ -343,7 +403,7 @@ class HuntsArView(private val rc: ThemedReactContext) : FrameLayout(rc), GLSurfa
             val floor = best.second.second * 0.5
             // a card that was locked a moment ago and dropped out (a blurry frame) must not hand over to a WORSE-ranked look-alike: the better
             // card (customised layout / ad video) is the one the person is holding, so for 4 seconds only equally or better ranked cards may take over
-            val keepRank = if (poseTarget != null && now - poseAt < 4000) poseTargetRank else Int.MAX_VALUE
+            val keepRank = if (poseTarget != null && now - poseAt < 4000) poseTargetRank else Double.MAX_VALUE
             pick = results.filter { it.second.second >= floor && it.first.t.rank <= keepRank }.minByOrNull { it.first.t.rank }
             switchVotes = 0; switchTo = null
           }
@@ -483,6 +543,9 @@ class HuntsArView(private val rc: ThemedReactContext) : FrameLayout(rc), GLSurfa
     val pose = poseM; val tid = poseTarget
     val t = targets.firstOrNull { it.id == tid }
     val ref = refs.firstOrNull { it.t.id == tid }
+    // Magic Camera: the card's video has SOUND while that card is in view, and goes quiet the moment it is not (the advertisement stays silent)
+    val audibleId = if (pose != null && t != null && ref != null && now - poseAt <= 900 && t.rawImage) t.id else null
+    for ((k, c) in contents) c.setAudible(c.soundCapable && audibleId != null && (k == audibleId || k.startsWith(audibleId + "#ov")))
     if (pose == null || t == null || ref == null || now - poseAt > 900) {
       if (announced && now - seenAt > 1200) { announced = false; emit("scanning", "Point the camera at your card") }
       return
@@ -546,7 +609,7 @@ class HuntsArView(private val rc: ThemedReactContext) : FrameLayout(rc), GLSurfa
 
   private fun drawContent(t: ArTarget, aspect: Float, pose: FloatArray) {
     if (t.contentUrl == null) return
-    val c = contents.getOrPut(t.id) { Content(t.id, t.contentUrl!!, t.contentIsVideo).also { it.start() } }
+    val c = contents.getOrPut(t.id) { Content(t.id, t.contentUrl!!, t.contentIsVideo, t.rawImage).also { it.start() } }
     if (!c.updateFrame()) return
     // marker space: 1 = card width, x right, y DOWN, z into the card (so "raised toward the viewer" is -z)
     val cx = if (t.fullCard) 0f else (t.videoX / 100.0 - 0.5).toFloat()
@@ -600,7 +663,7 @@ class HuntsArView(private val rc: ThemedReactContext) : FrameLayout(rc), GLSurfa
   /** Magic Art / Street Art: each overlay video covers its rectangle of the picture. */
   private fun drawOverlays(t: ArTarget, aspect: Float, pose: FloatArray) {
     for ((i, o) in t.overlays.withIndex()) {
-      val c = contents.getOrPut(t.id + "#ov" + i) { Content(t.id + "#ov" + i, o.url, true).also { it.start() } }
+      val c = contents.getOrPut(t.id + "#ov" + i) { Content(t.id + "#ov" + i, o.url, true, true).also { it.start() } }
       if (!c.updateFrame()) continue
       val cx = ((o.x + o.w / 2.0) / 100.0 - 0.5).toFloat()
       val cy = (((o.y + o.h / 2.0) / 100.0 - 0.5) / aspect).toFloat()
@@ -770,7 +833,13 @@ class HuntsArView(private val rc: ThemedReactContext) : FrameLayout(rc), GLSurfa
   }
 
   /** The ad video (or banner picture) shown on one card: decoded into an external texture the renderer samples. */
-  private inner class Content(val key: String, val url: String, val isVideo: Boolean) {
+  private inner class Content(val key: String, val url: String, val isVideo: Boolean, val soundCapable: Boolean = false) {
+    @Volatile private var audible = false
+    fun setAudible(on: Boolean) {
+      if (on == audible) return
+      audible = on
+      try { player?.setVolume(if (on) 1f else 0f, if (on) 1f else 0f) } catch (_: Exception) { }
+    }
     @Volatile var vidW = 0
     @Volatile var vidH = 0
     @Volatile var imgW = 0
