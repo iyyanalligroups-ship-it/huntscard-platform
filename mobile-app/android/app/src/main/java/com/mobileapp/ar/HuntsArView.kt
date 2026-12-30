@@ -882,6 +882,7 @@ class HuntsArView(private val rc: ThemedReactContext) : FrameLayout(rc), GLSurfa
               } catch (_: Exception) { }
             }
           }
+          mp.setOnCompletionListener { try { it.seekTo(0); it.start() } catch (_: Exception) { } } // plays again and again even where looping is dropped
           mp.setOnVideoSizeChangedListener { _, w, h -> vidW = w; vidH = h }
           mp.setOnErrorListener { _, _, _ -> emit("warn", "The AR video could not be played.", key); true }
           mp.prepareAsync()

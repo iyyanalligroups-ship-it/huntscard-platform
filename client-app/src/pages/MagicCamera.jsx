@@ -891,7 +891,8 @@ export default function MagicCamera() {
               }
               // The card's video plays WITH sound while its card is tracked: every Magic Business Card, Special Edition card and Magic Art / Street
               // Art piece with clips (the advertisement video stays silent, it is a separate element). It goes quiet again when the card is lost.
-              const isSpecial = Boolean(target?.isSpecialEdition || target?.overlays || target?.clientId);
+              // A scoped page (/magic-camera/<id>) loads the single-card response, which carries no clientId of its own -- the page's clientId is the owner.
+              const isSpecial = Boolean(target?.isSpecialEdition || target?.overlays || target?.clientId || clientId);
               entry.pendingActivators.splice(0).forEach((run) => run());
               if (isSpecial) liveVideosRef.current.set(targetIndex, entry.videoEls);
               // The first time a card with sound is found, ask first: the video stays silent behind the "Allow sound?" popup until it is allowed.
@@ -984,6 +985,7 @@ export default function MagicCamera() {
           const arVideo = document.createElement('video');
           arVideo.crossOrigin = 'anonymous';
           arVideo.loop = true;
+          arVideo.addEventListener('ended', () => { arVideo.currentTime = 0; arVideo.play().catch(() => { }); }); // some phones drop `loop`: start over by hand
           arVideo.playsInline = true;
           // Gallery mode can have a dozen+ targets (~75 MB of video). Starting
           // every download at startup made the camera take a minute+ to get
@@ -1056,6 +1058,7 @@ export default function MagicCamera() {
           const adVideo = document.createElement('video');
           adVideo.crossOrigin = 'anonymous';
           adVideo.loop = true;
+          adVideo.addEventListener('ended', () => { adVideo.currentTime = 0; adVideo.play().catch(() => { }); });
           adVideo.muted = true;
           adVideo.playsInline = true;
           adVideo.preload = 'auto';
