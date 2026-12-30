@@ -9,6 +9,7 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
 import { VIDEO_BASE_FRACTION, MODEL_IMAGE_BASE_FRACTION, cardAspectFor } from '../lib/arProjection.js';
 import { buildArTargetImageEl } from '../lib/arTargetImage.js';
 import { arLinkValue } from '../lib/arLink.js';
+import { resolveLookAlikeCardNumber, lookAlikeDroppedNumbers } from '../lib/lookAlikeCards.js';
 import { buildCacheKey, getCachedBuffer, setCachedBuffer } from '../lib/mindCache.js';
 
 // A short fingerprint of what a tracking target image looks like (its size plus a 96x96 thumbnail's pixels), so the compiled tracking
@@ -148,7 +149,21 @@ function makeTile(label, color, iconUrl) {
   return group;
 }
 
-export default function ArViewMindAR({ clientId, cardNumber }) {
+export default function ArViewMindAR({ clientId, cardNumber: linkCardNumber }) {
+  // Same rule as the Magic Camera: a link for one card that is a look-alike of a better-ranked card of the same person opens that card.
+  const [cardNumber, setCardNumber] = useState(undefined);
+  const [cardResolved, setCardResolved] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setCardResolved(false);
+    if (!linkCardNumber) { setCardNumber(undefined); setCardResolved(true); return undefined; }
+    api.getPublicMagicCards()
+      .then((all) => resolveLookAlikeCardNumber(clientId, linkCardNumber, all))
+      .catch(() => linkCardNumber)
+      .then((n) => { if (live) { setCardNumber(String(n)); setCardResolved(true); } });
+    return () => { live = false; };
+  }, [clientId, linkCardNumber]);
+
   const [profile, setProfile] = useState(null);
   const [layout, setLayout] = useState(null);
   const [icons, setIcons] = useState({});
@@ -177,6 +192,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
   const gestureCleanupRef = useRef(null); // removes the drag-to-rotate listeners
 
   useEffect(() => {
+    if (!cardResolved) return;
     Promise.all([api.getPublicProfile(clientId, cardNumber), api.getPublicArLayout(clientId, cardNumber)])
       .then(([p, l]) => {
         setProfile(p);
@@ -191,7 +207,7 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
       .getAttributeDefinitions()
       .then((all) => setArComponents(all.filter((a) => a.arComponent)))
       .catch(() => {});
-  }, [clientId, cardNumber]);
+  }, [clientId, cardNumber, cardResolved]);
 
   iconsRef.current = icons; // the scene starts once and reads the latest icon list from here
   useEffect(() => {
@@ -307,6 +323,12 @@ export default function ArViewMindAR({ clientId, cardNumber }) {
           )
         );
         extra.forEach((e) => { if (e && !e.profile?.paused) cardsData.push(e); });
+        // Cards whose picture is the same as a better-ranked card of this person are not tracked separately (same rule as the Magic Camera).
+        const dropped = await lookAlikeDroppedNumbers(clientId, await api.getPublicMagicCards().catch(() => []));
+        if (dropped.size) {
+          const keep = cardsData.filter((c) => !dropped.has(String(c.n)));
+          if (keep.length) cardsData.splice(0, cardsData.length, ...keep);
+        }
       } catch {
         // just the one card, as before
       }

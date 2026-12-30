@@ -167,14 +167,12 @@ async function loadTargets(mode, clientId, cardNumber, ownClientId) {
   // looked for (look-alike pictures are merged into one by the tracker, as the website does).
   // The website's rank for look-alike pictures (customised layout, then ad video, then lowest card number) comes from the list of active cards.
   const rankByNumber = {};
+  const allMagic = await api.getPublicMagicCards().catch(() => []);
+  const ownMagicNumbers = [];
+  (allMagic || []).filter((c) => c.clientId === clientId).forEach((c) => { ownMagicNumbers.push(Number(c.cardNumber)); rankByNumber[c.cardNumber] = (c.layoutCustomized ? 0 : 1) * 10000 + (c.adVideoUrl ? 0 : 1) * 1000 + (Number(c.cardNumber) || 99); });
   if (mode === 'magic') {
     // All of this person's active cards are looked for (the tapped one is only listed first); look-alikes are merged by the tracker.
-    numbers = [];
-    {
-      const all = await api.getPublicMagicCards().catch(() => []);
-      (all || []).filter((c) => c.clientId === clientId).forEach((c) => { numbers.push(Number(c.cardNumber)); rankByNumber[c.cardNumber] = (c.layoutCustomized ? 0 : 1) * 10000 + (c.adVideoUrl ? 0 : 1) * 1000 + (Number(c.cardNumber) || 99); });
-      if (!numbers.length) numbers = [1, 2, 3, 4, 5, 6, 7, 8];
-    }
+    numbers = ownMagicNumbers.length ? ownMagicNumbers : [1, 2, 3, 4, 5, 6, 7, 8];
   }
   else { try { numbers = await api.getPublicArCards(clientId); } catch { numbers = []; } }
   numbers = mode === 'magic' ? numbers : [tapped, ...numbers.filter((n) => n !== tapped)];
@@ -194,10 +192,11 @@ async function loadTargets(mode, clientId, cardNumber, ownClientId) {
       const [profile, layout] = await Promise.all([api.getPublicProfile(clientId, n), api.getPublicArLayout(clientId, n)]);
       const { tiles, opens } = buildTiles('ar', profile, layout || {}, layout?.customElements || {}, defs, icons);
       links[id] = opens;
-      return buildTarget(profile, layout, n, { tiles });
+      // Same rule as the Magic Camera: the best-ranked of several look-alike cards is the one that is tracked, not the one the link names.
+      return { ...buildTarget(profile, layout, n, { tiles }), rank: rankByNumber[n] ?? 20000 + n };
     } catch { return null; }
   }));
-  return { list: found.filter(Boolean).map((t, i) => (mode === 'magic' ? t : { ...t, rank: i })), links, meta: {}, icons, defs };
+  return { list: found.filter(Boolean), links, meta: {}, icons, defs };
 }
 
 export default function ArCameraScreen({ navigation, route, mode = 'ar' }) {

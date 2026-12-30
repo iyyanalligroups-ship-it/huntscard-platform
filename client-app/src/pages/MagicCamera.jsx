@@ -1,6 +1,7 @@
 import { isIconTheme, pillClass, themeOf } from '../lib/magicThemes.js';
 import CameraLoading from '../components/CameraLoading.jsx';
 import { PillFace, pillVars, socialPlatformKey } from '../lib/brandIcons.jsx';
+import { dropLookAlikeCards, resolveLookAlikeCardNumber } from '../lib/lookAlikeCards.js';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, getClientId, isLoggedIn } from '../api.js';
@@ -179,59 +180,6 @@ function getActiveArt(pieces) {
 // /api/public/street-art), no fallback for either since a draft
 // card/piece shouldn't be publicly scannable just because it has content
 // uploaded.
-// ---- Look-alike cards of ONE client ----
-// A client can have several active cards whose artwork is the same picture cropped differently. The tracker cannot tell those
-// apart (it reports whichever it matched), so scanning one could show another's layout. Cards of the same client whose images
-// look alike are therefore tracked as ONE target -- the one the client has set up (own layout, then an ad video, then the
-// lowest card number). Cards with genuinely different artwork are untouched and stay separate targets.
-const LOOKALIKE_MAX_DISTANCE = 18; // of 64 bits; unrelated pictures sit around 32
-const _hashCache = new Map();
-function imageHash(url) {
-  const key = String(url || '').split('?')[0];
-  if (!_hashCache.has(key)) {
-    _hashCache.set(key, new Promise((resolve) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        try {
-          const c = document.createElement('canvas');
-          c.width = 9; c.height = 8;
-          const ctx = c.getContext('2d', { willReadFrequently: true });
-          ctx.drawImage(img, 0, 0, 9, 8);
-          const d = ctx.getImageData(0, 0, 9, 8).data;
-          const bits = [];
-          for (let y = 0; y < 8; y += 1) for (let x = 0; x < 8; x += 1) {
-            const a = (y * 9 + x) * 4; const b = (y * 9 + x + 1) * 4;
-            bits.push(d[a] * 0.3 + d[a + 1] * 0.59 + d[a + 2] * 0.11 > d[b] * 0.3 + d[b + 1] * 0.59 + d[b + 2] * 0.11 ? 1 : 0);
-          }
-          resolve(bits);
-        } catch { resolve(null); }
-      };
-      img.onerror = () => resolve(null);
-      img.src = url;
-    }));
-  }
-  return _hashCache.get(key);
-}
-function hashDistance(a, b) { let n = 0; for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) n += 1; return n; }
-async function dropLookAlikeCards(targets) {
-  const byClient = new Map();
-  targets.forEach((t, i) => { if (t?.clientId) { if (!byClient.has(t.clientId)) byClient.set(t.clientId, []); byClient.get(t.clientId).push(i); } });
-  const drop = new Set();
-  for (const idxs of byClient.values()) {
-    if (idxs.length < 2) continue;
-    const hashes = await Promise.all(idxs.map((i) => imageHash(targets[i].imageUrl)));
-    const rank = (i) => [targets[i].layoutCustomized ? 0 : 1, targets[i].adVideoUrl ? 0 : 1, targets[i].cardNumber ?? 999];
-    const order = idxs.map((i, k) => ({ i, h: hashes[k] })).sort((x, y) => { const a = rank(x.i); const b = rank(y.i); return a[0] - b[0] || a[1] - b[1] || a[2] - b[2]; });
-    const kept = [];
-    for (const cand of order) {
-      if (cand.h && kept.some((k) => k.h && hashDistance(k.h, cand.h) <= LOOKALIKE_MAX_DISTANCE)) drop.add(cand.i);
-      else kept.push(cand);
-    }
-  }
-  return drop.size ? targets.filter((_, i) => !drop.has(i)) : targets;
-}
-
 function getActiveTargets(pieces, cards, streetArt) {
   return [...getActiveArt(pieces), ...(cards || []), ...(streetArt || [])];
 }
@@ -315,6 +263,10 @@ export default function MagicCamera() {
 
   const [status, setStatus] = useState('idle'); // idle | compiling | starting | scanning | found | error
   const [statusMessage, setStatusMessage] = useState('');
+  // Browsers refuse to unmute a video until the person has touched the page. A card opened straight from a QR scan has had no touch yet, so
+  // the sound is held back and a "Tap for sound" button is shown until the first tap.
+  const [soundBlocked, setSoundBlocked] = useState(false);
+  const liveVideosRef = useRef(new Map()); // target index -> its video/audio elements, while that target is tracked
   const [cameraDiagnostic, setCameraDiagnostic] = useState('unknown'); // unknown | ok | black-frames
 
   // mind-ar's filter is a One-Euro filter: filterMinCF is the smoothing
@@ -448,8 +400,11 @@ export default function MagicCamera() {
     ensureCameraStarted();
 
     if (clientId) {
-      api
-        .getPublicMagicCard(clientId, cardNumber)
+      // Which card to load: the one in the link, unless it is a look-alike of a better-ranked card of the same person (see above).
+      const resolvedNumber = api.getPublicMagicCards().then((all) => resolveLookAlikeCardNumber(clientId, cardNumber, all)).catch(() => cardNumber);
+      resolvedNumber.then((n) => api.getPublicProfile(clientId, n).then(setProfile).catch(() => { }));
+      resolvedNumber
+        .then((n) => api.getPublicMagicCard(clientId, n))
         .then(setScopedCard)
         // 404 (no active card for this client) isn't a page-level error --
         // just means there's nothing to scan yet, handled via `hasArt`
@@ -458,7 +413,6 @@ export default function MagicCamera() {
       // Cosmetic-only for the pill bar below -- a failure here just means
       // no contact/social pills show, not worth blocking the AR effect
       // itself over.
-      api.getPublicProfile(clientId, cardNumber).then(setProfile).catch(() => { });
       api
         .getAttributeDefinitions()
         .then((all) => setMagicComponentDefs(all.filter((a) => a.magicComponent)))
@@ -938,12 +892,16 @@ export default function MagicCamera() {
               // Art piece with clips (the advertisement video stays silent, it is a separate element). It goes quiet again when the card is lost.
               const isSpecial = Boolean(target?.isSpecialEdition || target?.overlays || target?.clientId);
               entry.pendingActivators.splice(0).forEach((run) => run());
+              if (isSpecial) liveVideosRef.current.set(targetIndex, entry.videoEls);
               entry.videoEls.forEach((v) => {
                 v.muted = !isSpecial;
                 if (isSpecial) {
                   v.volume = 1.0;
+                  // No touch on the page yet: the browser pauses (or rejects) an unmuted video. Keep the picture playing silently and offer a tap.
+                  const fallBackToSilent = () => { v.muted = true; v.play().catch(() => { }); setSoundBlocked(true); };
                   const p = v.play();
-                  if (p !== undefined) p.catch(() => { });
+                  if (p !== undefined) p.catch(fallBackToSilent);
+                  setTimeout(() => { if (foundFlags[targetIndex] && !v.muted && v.paused) fallBackToSilent(); }, 400);
                 }
               });
               setStatus('found');
@@ -953,6 +911,7 @@ export default function MagicCamera() {
             entry.anchorGroup.visible = false;
             if (foundFlags[targetIndex]) {
               foundFlags[targetIndex] = false;
+              liveVideosRef.current.delete(targetIndex);
               entry.videoEls.forEach((v) => { v.muted = true; });
               // The ad video keeps its opened state when tracking blips -- it only opens (animates) the first time.
               // Only drop back to "scanning" once NOTHING is tracked --
@@ -1592,6 +1551,33 @@ export default function MagicCamera() {
             </div>
           )}
         </>
+      )}
+
+      {soundBlocked && status === 'found' && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 40, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.55)', padding: 24 }}>
+          <div role="dialog" aria-label="Allow sound" style={{ background: '#fff', color: '#111', borderRadius: 16, padding: '22px 20px', maxWidth: 320, width: '100%', textAlign: 'center', boxShadow: '0 12px 40px rgba(0,0,0,0.4)' }}>
+            <div style={{ fontSize: 34 }}>🔊</div>
+            <h3 style={{ margin: '6px 0 6px', fontSize: 18 }}>Allow sound?</h3>
+            <p style={{ margin: '0 0 16px', fontSize: 14, color: '#444' }}>This card has a video with sound. Your browser needs a tap before it can play it.</p>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button
+                onClick={() => setSoundBlocked(false)}
+                style={{ flex: 1, width: 'auto', padding: '10px 0', borderRadius: 10, border: '1px solid #ccc', background: '#fff', color: '#333', fontWeight: 600, cursor: 'pointer' }}
+              >
+                Not now
+              </button>
+              <button
+                onClick={() => {
+                  liveVideosRef.current.forEach((els) => els.forEach((v) => { v.muted = false; v.volume = 1; v.play().catch(() => { }); }));
+                  setSoundBlocked(false);
+                }}
+                style={{ flex: 1, width: 'auto', padding: '10px 0', borderRadius: 10, border: 'none', background: '#111', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+              >
+                Allow sound
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {pillsLayer}

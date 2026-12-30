@@ -239,7 +239,7 @@ class HuntsArView(private val rc: ThemedReactContext) : FrameLayout(rc), GLSurfa
         val hashes = HashMap<String, BooleanArray>()
         for (t in list) {
           val bmp = ArTarget.buildTargetBitmap(t) ?: continue
-          if (t.rawImage && !t.id.startsWith("art-") && !t.id.startsWith("street-")) hashes[t.id] = dHash(bmp)
+          if (!t.id.startsWith("art-") && !t.id.startsWith("street-")) hashes[t.id] = dHash(bmp)
           val rgba = Mat(); Utils.bitmapToMat(bmp, rgba)
           val grayFull = Mat(); Imgproc.cvtColor(rgba, grayFull, Imgproc.COLOR_RGBA2GRAY)
           // the card fills roughly half of the camera picture, so learn it at about that size (long side 480 px)
