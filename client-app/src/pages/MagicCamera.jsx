@@ -266,6 +266,7 @@ export default function MagicCamera() {
   // Browsers refuse to unmute a video until the person has touched the page. A card opened straight from a QR scan has had no touch yet, so
   // the sound is held back and a "Tap for sound" button is shown until the first tap.
   const [soundBlocked, setSoundBlocked] = useState(false);
+  const [soundNote, setSoundNote] = useState(''); // says why there is no sound, when the phone still plays none after "Allow sound"
   const soundAllowedRef = useRef(false); // true once the person has pressed "Allow sound"
   const liveVideosRef = useRef(new Map()); // target index -> its video/audio elements, while that target is tracked
   const [cameraDiagnostic, setCameraDiagnostic] = useState('unknown'); // unknown | ok | black-frames
@@ -1552,6 +1553,7 @@ export default function MagicCamera() {
         <>
           <div style={{ position: 'fixed', bottom: 40, left: '50%', transform: 'translateX(-50%)', background: 'rgba(0,0,0,0.6)', color: '#fff', padding: '10px 18px', borderRadius: 999, fontSize: 13, fontWeight: 600, textAlign: 'center', zIndex: 15, maxWidth: '90%' }}>
             {statusMessage}
+            {soundNote && <div style={{ marginTop: 4, fontSize: 12, fontWeight: 500, color: '#fde68a' }}>{soundNote}</div>}
           </div>
           {cameraDiagnostic === 'black-frames' && (
             <div style={{ position: 'fixed', bottom: 84, left: '50%', transform: 'translateX(-50%)', color: '#f87171', fontSize: 11, zIndex: 15 }}>
@@ -1577,8 +1579,19 @@ export default function MagicCamera() {
               <button
                 onClick={() => {
                   soundAllowedRef.current = true;
+                  setSoundNote('');
                   liveVideosRef.current.forEach((els) => els.forEach((v) => { v.muted = false; v.volume = 1; v.play().catch(() => { }); }));
                   setSoundBlocked(false);
+                  // Look again a moment later: say what is wrong instead of staying silent without a reason.
+                  setTimeout(() => {
+                    const vids = [];
+                    liveVideosRef.current.forEach((els) => els.forEach((v) => { if (v.tagName === 'VIDEO') vids.push(v); }));
+                    if (!vids.length) { setSoundNote('Show the card to the camera, then sound starts.'); return; }
+                    const v = vids[0];
+                    if (v.paused) { v.muted = false; v.play().catch(() => { }); }
+                    if (v.muted) setSoundNote('The browser kept this video muted. Tap the screen once and try again.');
+                    else if (typeof v.webkitAudioDecodedByteCount === 'number' && v.webkitAudioDecodedByteCount === 0 && v.currentTime > 1) setSoundNote('No sound is coming from this video on this phone. Check the media volume and silent mode.');
+                  }, 1800);
                 }}
                 style={{ flex: 1, width: 'auto', padding: '10px 0', borderRadius: 10, border: 'none', background: '#111', color: '#fff', fontWeight: 700, cursor: 'pointer' }}
               >
