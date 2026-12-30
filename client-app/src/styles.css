@@ -7180,6 +7180,8 @@ body.client-dashboard-active .theme-select-panel button.selected {
 .dash-route-profile .profile-preview .pv-btn-primary { box-shadow: 0 7px 16px var(--dash-accent-shadow); }
 .dash-route-profile .profile-preview .pv-btn:hover { transform: translateY(-1px); }
 .dash-route-profile .profile-preview .pv-btn-secondary:hover { color: var(--dash-accent); border-color: var(--dash-accent-border); background: var(--dash-accent-soft); }
+/* The Profile preview card is white in every dashboard theme, so its bio must stay dark (it was taking the app's light text colour = near-invisible). */
+.dash-route-profile .profile-preview .pv-bio { color: #3f3f3f; }
 .dash-route-profile .profile-preview .pv-tab-bar { padding: 13px 16px 11px; background: #fbfbfd; }
 .dash-route-profile .profile-preview .pv-tab-btn { min-height: 32px; padding: 6px 11px; }
 .dash-route-profile .profile-preview .pv-tab-btn.active { color: #ffffff; border: 0; background: var(--dash-accent); box-shadow: 0 4px 11px var(--dash-accent-shadow); }

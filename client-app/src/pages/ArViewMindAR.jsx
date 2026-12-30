@@ -149,7 +149,9 @@ function makeTile(label, color, iconUrl) {
   return group;
 }
 
-export default function ArViewMindAR({ clientId, cardNumber: linkCardNumber }) {
+export default function ArViewMindAR({ clientId, cardNumber: _ignoredLinkCardNumber }) {
+  // Same as the Magic Camera: the card number in the link (printed on existing cards) is ignored; every card of this person is looked for.
+  const linkCardNumber = undefined;
   // Same rule as the Magic Camera: a link for one card that is a look-alike of a better-ranked card of the same person opens that card.
   const [cardNumber, setCardNumber] = useState(undefined);
   const [cardResolved, setCardResolved] = useState(false);

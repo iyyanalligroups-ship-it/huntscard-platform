@@ -235,7 +235,10 @@ export default function MagicCamera() {
   // different Magic Business Card content/layout, so this has to reach
   // the fetch below, not just default to "whichever one's active."
   const [searchParams] = useSearchParams();
-  const cardNumber = searchParams.get('card') || undefined;
+  // The card number in a link (?card=N) is deliberately ignored. Physical cards were printed with the QR/NFC link of whichever card number was
+  // chosen at the time (often Card 1), and that number must not decide what the camera shows: the camera looks for ALL of this person's cards
+  // (look-alike pictures merged into the best one) and shows whichever card is actually in front of it.
+  const cardNumber = undefined;
   // A person's public-profile link WITHOUT ?card=N (/magic-camera/<id>): which of their cards is in front of the camera is not known
   // in advance, and several cards can look alike. So this link behaves like the full gallery below, narrowed to THIS person's cards:
   // the scan recognises the card and shows that card's own layout, buttons, ad video and 3D model. With ?card=N it stays scoped to that card.
