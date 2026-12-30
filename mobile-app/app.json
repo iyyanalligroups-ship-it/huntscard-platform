@@ -2,7 +2,7 @@
   "expo": {
     "name": "HuntsTAG",
     "slug": "huntstag-client",
-    "version": "0.1.36",
+    "version": "0.1.37",
     "extra": {
       "apiUrl": "",
       "webUrl": "",
