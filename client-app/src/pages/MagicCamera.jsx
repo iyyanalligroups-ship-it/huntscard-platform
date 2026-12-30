@@ -266,6 +266,7 @@ export default function MagicCamera() {
   // Browsers refuse to unmute a video until the person has touched the page. A card opened straight from a QR scan has had no touch yet, so
   // the sound is held back and a "Tap for sound" button is shown until the first tap.
   const [soundBlocked, setSoundBlocked] = useState(false);
+  const soundAllowedRef = useRef(false); // true once the person has pressed "Allow sound"
   const liveVideosRef = useRef(new Map()); // target index -> its video/audio elements, while that target is tracked
   const [cameraDiagnostic, setCameraDiagnostic] = useState('unknown'); // unknown | ok | black-frames
 
@@ -893,8 +894,12 @@ export default function MagicCamera() {
               const isSpecial = Boolean(target?.isSpecialEdition || target?.overlays || target?.clientId);
               entry.pendingActivators.splice(0).forEach((run) => run());
               if (isSpecial) liveVideosRef.current.set(targetIndex, entry.videoEls);
+              // The first time a card with sound is found, ask first: the video stays silent behind the "Allow sound?" popup until it is allowed.
+              const askFirst = isSpecial && !soundAllowedRef.current;
+              if (askFirst) setSoundBlocked(true);
               entry.videoEls.forEach((v) => {
-                v.muted = !isSpecial;
+                v.muted = !isSpecial || askFirst;
+                if (askFirst) { v.play().catch(() => { }); return; }
                 if (isSpecial) {
                   v.volume = 1.0;
                   // No touch on the page yet: the browser pauses (or rejects) an unmuted video. Keep the picture playing silently and offer a tap.
@@ -1568,6 +1573,7 @@ export default function MagicCamera() {
               </button>
               <button
                 onClick={() => {
+                  soundAllowedRef.current = true;
                   liveVideosRef.current.forEach((els) => els.forEach((v) => { v.muted = false; v.volume = 1; v.play().catch(() => { }); }));
                   setSoundBlocked(false);
                 }}

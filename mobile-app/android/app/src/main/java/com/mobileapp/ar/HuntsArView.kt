@@ -838,7 +838,10 @@ class HuntsArView(private val rc: ThemedReactContext) : FrameLayout(rc), GLSurfa
     fun setAudible(on: Boolean) {
       if (on == audible) return
       audible = on
-      try { player?.setVolume(if (on) 1f else 0f, if (on) 1f else 0f) } catch (_: Exception) { }
+      applyVolume()
+    }
+    private fun applyVolume() {
+      try { player?.setVolume(if (audible) 1f else 0f, if (audible) 1f else 0f) } catch (_: Exception) { }
     }
     @Volatile var vidW = 0
     @Volatile var vidH = 0
@@ -865,8 +868,20 @@ class HuntsArView(private val rc: ThemedReactContext) : FrameLayout(rc), GLSurfa
       if (isVideo) {
         try {
           val mp = MediaPlayer(); player = mp
+          if (soundCapable) mp.setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build())
           mp.setSurface(sf); mp.setDataSource(url); mp.isLooping = true; mp.setVolume(0f, 0f)
-          mp.setOnPreparedListener { it.start() }
+          mp.setOnPreparedListener {
+            // the volume is set again once the video is ready: some phones ignore it while the player is still preparing
+            applyVolume()
+            it.start()
+            applyVolume()
+            if (soundCapable) {
+              try {
+                val hasAudio = it.trackInfo.any { ti -> ti.trackType == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO }
+                if (!hasAudio) emit("warn", "This card's video has no sound track.", key)
+              } catch (_: Exception) { }
+            }
+          }
           mp.setOnVideoSizeChangedListener { _, w, h -> vidW = w; vidH = h }
           mp.setOnErrorListener { _, _, _ -> emit("warn", "The AR video could not be played.", key); true }
           mp.prepareAsync()
